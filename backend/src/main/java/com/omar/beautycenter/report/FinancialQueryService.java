@@ -48,7 +48,8 @@ public class FinancialQueryService {
                 queryStore.expenseTotals(range.fromDate(), range.toDate()),
                 queryStore.topItems(range.fromDate(), range.toDate(), TOP_RESULT_LIMIT),
                 queryStore.topEmployees(range.fromDate(), range.toDate(), TOP_RESULT_LIMIT),
-                queryStore.salesTrend(range.fromDate(), range.toDate()));
+                queryStore.salesTrend(range.fromDate(), range.toDate()),
+                totals.salaryAccruals(), totals.salariesPaid(), totals.netAfterSalaries());
     }
 
     @Transactional(readOnly = true)

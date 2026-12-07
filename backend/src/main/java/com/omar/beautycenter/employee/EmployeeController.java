@@ -88,7 +88,7 @@ public class EmployeeController {
     }
 
     @GetMapping
-    @Operation(summary = "Search employees", description = "Searches name, phone, and position with active-state filtering")
+    @Operation(summary = "Search employees", description = "Searches name and phone with active-state filtering")
     public PageResponse<EmployeeResponse> search(
             @RequestParam(required = false) String query,
             @RequestParam(required = false) Boolean active,

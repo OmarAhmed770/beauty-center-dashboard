@@ -13,7 +13,8 @@ public record CatalogCategoryResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String createdBy,
-        String updatedBy) {
+        String updatedBy,
+        com.omar.beautycenter.catalog.CatalogStockFields.Settings stock) {
 
     public static CatalogCategoryResponse from(CatalogCategory category) {
         return new CatalogCategoryResponse(
@@ -26,6 +27,6 @@ public record CatalogCategoryResponse(
                 category.getCreatedAt(),
                 category.getUpdatedAt(),
                 category.getCreatedBy(),
-                category.getUpdatedBy());
+                category.getUpdatedBy(), category.getStock().settings());
     }
 }

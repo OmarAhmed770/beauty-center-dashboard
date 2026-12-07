@@ -14,5 +14,6 @@ public record EmployeeTotalsResponse(
         BigDecimal deductions,
         BigDecimal advances,
         BigDecimal payments,
-        BigDecimal netEntitlement) {
+        BigDecimal netEntitlement,
+        BigDecimal salaryAccruals, BigDecimal salaryPaid) {
 }

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useBusinessProfile } from "@/features/business/currency-context";
 import { cn } from "@/lib/utils";
 
-export function PrintableViewWrapper({ children, title, className, allowReceipt = false }: { children: ReactNode; title?: string; className?: string; allowReceipt?: boolean }) {
+export function PrintableViewWrapper({ children, title, className, allowReceipt = false, onReceiptPrint, receiptLabel = "إيصال حراري" }: { children: ReactNode; title?: string; className?: string; allowReceipt?: boolean; onReceiptPrint?: () => void; receiptLabel?: string }) {
   const { profile } = useBusinessProfile();
   const [layout, setLayout] = useState<"a4" | "receipt">("a4");
   const print = (nextLayout: "a4" | "receipt") => {
@@ -17,7 +17,7 @@ export function PrintableViewWrapper({ children, title, className, allowReceipt 
         <p className="font-black text-stone-900">{title ?? "معاينة الطباعة"}</p>
         <div className="grid grid-cols-1 gap-2 min-[390px]:grid-cols-2 sm:flex">
           <Button className="w-full sm:w-auto" variant="outline" onClick={() => print("a4")}><Printer className="h-4 w-4" />طباعة A4</Button>
-          {allowReceipt && <Button className="w-full sm:w-auto" variant="secondary" onClick={() => print("receipt")}><Printer className="h-4 w-4" />إيصال حراري</Button>}
+          {allowReceipt && <Button className="w-full sm:w-auto" variant="secondary" onClick={() => onReceiptPrint ? onReceiptPrint() : print("receipt")}><Printer className="h-4 w-4" />{receiptLabel}</Button>}
         </div>
       </div>
       {profile && <header className="mb-5 hidden border-b border-stone-200 pb-4 print:flex print:items-start print:justify-between print:gap-5" dir="rtl">

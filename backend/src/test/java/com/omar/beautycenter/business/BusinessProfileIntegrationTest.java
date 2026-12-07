@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.business;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -33,7 +32,6 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 class BusinessProfileIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
 
     @Autowired private MockMvc mockMvc;

@@ -6,5 +6,6 @@ public enum EmployeeTransactionType {
     BONUS,
     DEDUCTION,
     COMMISSION,
-    PAYMENT
+    PAYMENT,
+    SALARY
 }

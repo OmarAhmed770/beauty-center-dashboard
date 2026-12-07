@@ -1,3 +1,4 @@
+import { validMobile, mobileMessage } from "@/lib/egyptian-mobile";
 import { z } from "zod";
 import type { InvoicePaymentInput } from "@/features/sales/types";
 
@@ -7,7 +8,7 @@ const quantityPattern = /^\d{1,16}$/;
 export const draftInvoiceSchema = z.object({
   businessDate: z.string().min(1, "تاريخ العمل مطلوب"),
   customerName: z.string().trim().max(150, "يجب ألا يتجاوز اسم العميل 150 حرفًا"),
-  customerPhone: z.string().trim().max(50, "يجب ألا يتجاوز الهاتف 50 حرفًا"),
+  customerPhone: z.string().refine(v => validMobile(v), mobileMessage),
   notes: z.string().trim().max(2000, "يجب ألا تتجاوز الملاحظات 2000 حرف"),
 });
 
@@ -15,12 +16,11 @@ export type DraftInvoiceFormValues = z.infer<typeof draftInvoiceSchema>;
 
 export const simpleOrderSchema = z.object({
   customerName: z.string().trim().max(150, "يجب ألا يتجاوز اسم العميل 150 حرفًا"),
-  customerPhone: z.string().trim().max(50, "يجب ألا يتجاوز رقم الهاتف 50 حرفًا"),
+  customerPhone: z.string().refine(v => validMobile(v), mobileMessage),
   businessDate: z.string().min(1, "تاريخ الأوردر مطلوب"),
   description: z.string().trim().min(1, "اكتب الخدمة أو ما حصل عليه العميل").max(150, "يجب ألا يتجاوز الوصف 150 حرفًا"),
   totalAmount: z.string().trim().regex(moneyPattern, "أدخل مبلغًا صحيحًا").refine((value) => Number(value) > 0, "يجب أن يكون المبلغ أكبر من صفر"),
   paymentMethodId: z.string().min(1, "اختر طريقة الدفع"),
-  paymentReference: z.string().trim().max(200, "يجب ألا يتجاوز مرجع الدفع 200 حرف"),
   employeeId: z.string(),
   notes: z.string().trim().max(2000, "يجب ألا تتجاوز الملاحظات 2000 حرف"),
 });
@@ -45,7 +45,6 @@ export type InvoiceItemFormValues = z.infer<typeof invoiceItemSchema>;
 export const invoicePaymentEntrySchema = z.object({
   paymentMethodId: z.string().min(1, "طريقة الدفع مطلوبة"),
   amount: z.string().trim().regex(moneyPattern, "أدخل مبلغًا صحيحًا").refine((value) => Number(value) > 0, "يجب أن يكون المبلغ أكبر من صفر"),
-  referenceNumber: z.string().trim().max(200, "يجب ألا يتجاوز المرجع 200 حرف"),
 });
 
 export type InvoicePaymentEntryValues = z.infer<typeof invoicePaymentEntrySchema>;
@@ -60,7 +59,7 @@ export function paymentTotals(finalTotal: number | string, payments: Array<Pick<
 export const invoiceStatusLabels = {
   DRAFT: "مسودة",
   COMPLETED: "مكتملة",
-  CANCELLED: "ملغاة",
+  CANCELLED: "ملغي",
   PARTIALLY_REFUNDED: "مستردة جزئيًا",
   REFUNDED: "مستردة بالكامل",
 } as const;

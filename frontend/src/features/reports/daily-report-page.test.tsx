@@ -6,7 +6,6 @@ import { DailyReportPage } from "./daily-report-page";
 
 const mocks = vi.hoisted(() => ({ demo: true, latest: vi.fn(), report: vi.fn() }));
 vi.mock("@/lib/demo-mode", () => ({ get demoReadOnly() { return mocks.demo; } }));
-vi.mock("@/components/shared/date-range-filter", () => ({ cairoDateIso: () => "2026-11-20" }));
 vi.mock("@/features/business/currency-context", () => ({ useBusinessProfile: () => ({ profile: null }) }));
 vi.mock("@/features/closing/api", () => ({ closingKeys: { latest: ["latest-closing"] }, getLatestDailyClosing: mocks.latest }));
 vi.mock("@/features/reports/api", () => ({ reportKeys: { detail: (name: string, params: object) => [name, params] }, getDailyClosingReport: mocks.report }));

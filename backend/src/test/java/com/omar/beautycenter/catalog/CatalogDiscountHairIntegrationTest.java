@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -25,7 +24,7 @@ import com.omar.beautycenter.role.Role;
 import com.omar.beautycenter.user.User;
 import com.omar.beautycenter.user.UserRepository;
 import java.math.BigDecimal;
-import java.time.Clock;
+import com.omar.beautycenter.common.config.BusinessDay;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -51,7 +50,6 @@ import org.springframework.test.web.servlet.ResultActions;
 @ActiveProfiles("test")
 class CatalogDiscountHairIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
 
     @Autowired
@@ -70,7 +68,7 @@ class CatalogDiscountHairIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private Clock clock;
+    private BusinessDay days;
 
     @BeforeEach
     void cleanDatabase() {
@@ -683,7 +681,7 @@ class CatalogDiscountHairIntegrationTest {
     }
 
     private LocalDate currentDate() {
-        return LocalDate.now(clock);
+        return days.today();
     }
 
     private String createUserAndLogin(String username, Role role) throws Exception {

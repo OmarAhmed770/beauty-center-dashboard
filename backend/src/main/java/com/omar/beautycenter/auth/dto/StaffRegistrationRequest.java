@@ -1,5 +1,7 @@
 package com.omar.beautycenter.auth.dto;
 
+import com.omar.beautycenter.common.EgyptianMobile;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -10,12 +12,12 @@ public record StaffRegistrationRequest(
         @NotBlank(message = "Username is required.")
         @Size(max = 100, message = "Username must not exceed 100 characters.")
         String username,
-        @NotBlank(message = "Password is required.")
-        @Size(max = 200, message = "Password must not exceed 200 characters.")
+        @com.omar.beautycenter.auth.PasswordInput(message = "Password is required.")
         String password,
-        @NotBlank(message = "Password confirmation is required.")
-        @Size(max = 200, message = "Password confirmation must not exceed 200 characters.")
+        @com.omar.beautycenter.auth.PasswordInput(message = "Password confirmation is required.")
         String passwordConfirmation,
-        @Size(max = 50, message = "Phone must not exceed 50 characters.")
+        @jakarta.validation.constraints.Pattern(regexp=EgyptianMobile.FORMAT, message=EgyptianMobile.MESSAGE)
         String phone) {
+    public StaffRegistrationRequest { phone = EgyptianMobile.clean(phone); }
+
 }

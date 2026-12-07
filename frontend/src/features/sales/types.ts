@@ -77,9 +77,13 @@ export interface InvoiceRefund {
   createdBy: string | null;
 }
 
+export interface DebtBalance { initialPaid: number; paid: number; remaining: number; status: 'OPEN' | 'SETTLED' | 'CANCELLED' }
+
 export interface InvoiceDetails {
+  debt?: DebtBalance;
   id: number;
   invoiceNumber: string;
+  dailyNo?: number | null;
   businessDate: string;
   customerName: string | null;
   customerPhone: string | null;
@@ -101,11 +105,22 @@ export interface InvoiceDetails {
   cancelledBy: string | null;
   cancelledAt: string | null;
   cancellationReason: string | null;
+  departmentQueues?: InvoiceDepartmentQueue[] | null;
+}
+
+export interface InvoiceDepartmentQueue {
+  categoryId: number;
+  categoryName: string;
+  queueDate: string;
+  number: number;
+  itemIds: number[];
 }
 
 export interface InvoiceSummary {
+  debt?: DebtBalance;
   id: number;
   invoiceNumber: string;
+  dailyNo?: number | null;
   businessDate: string;
   customerName: string | null;
   customerPhone: string | null;
@@ -163,6 +178,7 @@ export interface QuickOrderLineInput {
   employeeId?: number;
   hairConfigurationId?: number;
   hairGrams?: string;
+  customerAmount?: string;
 }
 
 export interface QuickOrderPaymentInput {
@@ -171,6 +187,7 @@ export interface QuickOrderPaymentInput {
 }
 
 export interface QuickOrderInput {
+  debt?: {customerName: string; customerPhone: string; paidNow: string};
   businessDate: string;
   lines: QuickOrderLineInput[];
   payments: QuickOrderPaymentInput[];
@@ -181,9 +198,12 @@ export interface QuickOrderInput {
 }
 
 export interface QuickOrderResponse {
+  stockWarnings?: string[];
   invoiceId: number;
   invoiceNumber: string;
+  dailyNo?: number | null;
   total: MoneyValue;
+  departmentQueues?: InvoiceDepartmentQueue[] | null;
   lines: Array<{
     catalogItemId: number | null;
     itemNameArabic: string;

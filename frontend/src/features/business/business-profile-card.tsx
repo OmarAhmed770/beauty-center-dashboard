@@ -1,3 +1,5 @@
+import { MobileInput } from "@/components/shared/mobile-input";
+import { validMobile, mobileMessage, cleanMobile } from "@/lib/egyptian-mobile";
 import { ImagePlus, Save, Trash2 } from "lucide-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -74,7 +76,7 @@ export function BusinessProfileCard({ editable }: { editable: boolean }) {
   const submit = (values: FormValues) => mutation.mutate({
     businessName: values.businessName.trim(),
     logoDataUrl: values.logoDataUrl || null,
-    phone: values.phone.trim() || null,
+    phone: cleanMobile(values.phone) || null,
     address: values.address.trim() || null,
     currency: values.currency,
     receiptInformation: values.receiptInformation.trim() || null,
@@ -89,11 +91,11 @@ export function BusinessProfileCard({ editable }: { editable: boolean }) {
       {isLoading && !profile ? <p className="mt-5 text-sm text-stone-500">جارٍ تحميل بيانات المركز...</p> : !editable ? <ProfileSummary profile={profile} /> : <form className="mt-6 grid gap-5 md:grid-cols-2" onSubmit={handleSubmit(submit)} noValidate>
         <FormField label="اسم مركز التجميل" htmlFor="business-name" required error={errors.businessName?.message}><Input id="business-name" maxLength={150} {...register("businessName", { required: "اسم المركز مطلوب." })} /></FormField>
         <FormField label="العملة" htmlFor="business-currency" required error={errors.currency?.message}><Select id="business-currency" {...register("currency")}>{currencies.map((currency) => <option key={currency.value} value={currency.value}>{currency.label}</option>)}</Select></FormField>
-        <FormField label="رقم الهاتف" htmlFor="business-phone" error={errors.phone?.message}><Input id="business-phone" inputMode="tel" maxLength={50} {...register("phone")} /></FormField>
+        <FormField label="رقم الهاتف" htmlFor="business-phone" error={!validMobile(watch("phone")) ? mobileMessage : errors.phone?.message}><MobileInput id="business-phone" inputMode="tel" maxLength={50} {...register("phone", {setValueAs: cleanMobile, validate: v => validMobile(v) || mobileMessage})} /></FormField>
         <FormField label="العنوان" htmlFor="business-address" error={errors.address?.message}><Input id="business-address" maxLength={500} {...register("address")} /></FormField>
         <div className="md:col-span-2"><FormField label="معلومات الإيصال" htmlFor="receipt-information" error={errors.receiptInformation?.message} hint="مثال: رسالة شكر أو تعليمات مختصرة تظهر في الطباعة."><Textarea id="receipt-information" className="min-h-24" maxLength={1000} {...register("receiptInformation")} /></FormField></div>
         <div className="md:col-span-2"><FormField label="شعار المركز" htmlFor="business-logo" error={errors.logoDataUrl?.message} hint="اختياري — PNG أو JPEG أو WebP حتى 256 كيلوبايت."><div className="flex flex-wrap items-center gap-3"><label className="inline-flex h-12 cursor-pointer items-center gap-2 rounded-xl border border-stone-300 px-4 text-sm font-bold text-stone-700 hover:bg-stone-50"><ImagePlus className="h-4 w-4" />اختيار شعار<input id="business-logo" className="sr-only" type="file" accept="image/png,image/jpeg,image/webp" onChange={(event) => void selectLogo(event.target.files?.[0])} /></label>{logoDataUrl && <Button type="button" variant="ghost" className="text-red-700" onClick={() => setValue("logoDataUrl", "", { shouldDirty: true })}><Trash2 className="h-4 w-4" />إزالة الشعار</Button>}</div></FormField></div>
-        <div className="md:col-span-2"><FormServerError message={errors.root?.server?.message} /><Button className="mt-2" type="submit" disabled={mutation.isPending}>{mutation.isPending ? "جارٍ الحفظ..." : <><Save className="h-4 w-4" />حفظ بيانات المركز</>}</Button></div>
+        <div className="md:col-span-2"><FormServerError message={errors.root?.server?.message} /><Button className="mt-2" type="submit" disabled={mutation.isPending || !validMobile(watch("phone"))}>{mutation.isPending ? "جارٍ الحفظ..." : <><Save className="h-4 w-4" />حفظ بيانات المركز</>}</Button></div>
       </form>}
     </Card>
   );

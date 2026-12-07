@@ -1,5 +1,7 @@
 package com.omar.beautycenter.expense;
 
+import com.omar.beautycenter.common.config.BusinessDay;
+
 import com.omar.beautycenter.audit.AuditLogService;
 import com.omar.beautycenter.closing.BusinessDateWriteGuard;
 import com.omar.beautycenter.common.dto.PageResponse;
@@ -43,6 +45,7 @@ public class ExpenseService {
     private final BusinessDateWriteGuard businessDateWriteGuard;
     private final AuditorAware<String> auditorAware;
     private final Clock clock;
+    private final BusinessDay days;
     private final AuditLogService auditLogService;
 
     public ExpenseService(
@@ -51,14 +54,14 @@ public class ExpenseService {
             PaymentMethodService paymentMethodService,
             BusinessDateWriteGuard businessDateWriteGuard,
             AuditorAware<String> auditorAware,
-            Clock clock,
+            Clock clock, BusinessDay days,
             AuditLogService auditLogService) {
         this.expenseRepository = expenseRepository;
         this.categoryService = categoryService;
         this.paymentMethodService = paymentMethodService;
         this.businessDateWriteGuard = businessDateWriteGuard;
         this.auditorAware = auditorAware;
-        this.clock = clock;
+        this.clock = clock; this.days = days;
         this.auditLogService = auditLogService;
     }
 
@@ -96,7 +99,7 @@ public class ExpenseService {
             throw new BusinessRuleException("The expense is already cancelled.");
         }
         if (isReceptionistWithoutElevatedRole()
-                && expense.getBusinessDate().isBefore(LocalDate.now(clock))) {
+                && expense.getBusinessDate().isBefore(days.today())) {
             throw new AccessDeniedException("Receptionists cannot cancel old expenses.");
         }
 

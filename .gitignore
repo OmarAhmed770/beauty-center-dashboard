@@ -101,5 +101,12 @@ run-local.ps1
 /README_BEFORE_CODING.md
 /docs/ui-reference/
 
-# Portfolio media
+!backend/src/main/resources/demo/fictional.sql
 *.mp4
+installer/
+seed/
+*_seed*
+*.xlsx
+app.env
+application-prod-local.yml
+scripts/dev/

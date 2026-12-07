@@ -14,14 +14,18 @@ public class StaffRegistrationRateLimiter {
     private final Clock clock;
     private final Map<String, AttemptWindow> attemptsByClient = new ConcurrentHashMap<>();
 
-    public StaffRegistrationRateLimiter(
+    private final ClientAuthPolicy policy;
+
+    public StaffRegistrationRateLimiter(ClientAuthPolicy policy,
             RegistrationProtectionProperties properties,
             Clock clock) {
+        this.policy = policy;
         this.properties = properties;
         this.clock = clock;
     }
 
     public synchronized void recordAttempt(String clientAddress) {
+        if (policy.offline()) return;
         Instant now = clock.instant();
         attemptsByClient.entrySet().removeIf(entry -> !entry.getValue().expiresAt().isAfter(now));
         String key = clientAddress == null || clientAddress.isBlank() ? "unknown" : clientAddress;

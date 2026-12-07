@@ -1,8 +1,9 @@
+import { useBusinessDate } from "@/lib/business-day";
 import { FileText, Plus, Search, SlidersHorizontal, XCircle } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import { cairoDateIso, DateRangeFilter, rangeForPreset, type DateRangeValue } from "@/components/shared/date-range-filter";
+import { DateRangeFilter, useBusinessRange, type DateRangeValue } from "@/components/shared/date-range-filter";
 import { DataTableWrapper, tableStyles } from "@/components/shared/data-table-wrapper";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
@@ -26,12 +27,13 @@ import { invalidateFinancialViews } from "@/lib/financial-query-invalidation";
 import { formatArabicDate, formatArabicDateTime, formatEgp } from "@/lib/format";
 
 export function ExpensesPage() {
+  const today = useBusinessDate();
   const [searchParams] = useSearchParams();
   const { hasPermission } = useAuth();
   const canManageSettings = hasPermission("SETTINGS");
   const canCancelOld = canManageSettings;
   const queryClient = useQueryClient();
-  const [range, setRange] = useState<DateRangeValue>(() => rangeForPreset("TODAY"));
+  const [range, setRange] = useBusinessRange("TODAY");
   const [draftQuery, setDraftQuery] = useState("");
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -71,7 +73,7 @@ export function ExpensesPage() {
 
   const updateRange = (nextRange: DateRangeValue) => { setRange(nextRange); setPage(0); };
   const submitSearch = (event: FormEvent) => { event.preventDefault(); setQuery(draftQuery.trim()); setPage(0); };
-  const canCancel = (expense: Expense) => expense.status === "ACTIVE" && (canCancelOld || expense.businessDate >= cairoDateIso());
+  const canCancel = (expense: Expense) => expense.status === "ACTIVE" && (canCancelOld || expense.businessDate >= today);
 
   return (
     <div className="space-y-7">

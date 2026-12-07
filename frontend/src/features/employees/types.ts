@@ -3,7 +3,8 @@ import type { PageResponse } from "@/types/api";
 import type { PaymentMethodType } from "@/features/payment-methods/types";
 import type { SystemPermission } from "@/types/auth";
 
-export type EmployeeTransactionType = "DAILY_WAGE" | "ADVANCE" | "BONUS" | "DEDUCTION" | "COMMISSION" | "PAYMENT";
+export type EmployeeTransactionType = "DAILY_WAGE" | "ADVANCE" | "BONUS" | "DEDUCTION" | "COMMISSION" | "PAYMENT" | "SALARY";
+export type PayType = "DAILY" | "WEEKLY" | "MONTHLY";
 export type EmployeeTransactionStatus = "ACTIVE" | "CANCELLED";
 export type EmployeeAttendanceStatus = "PRESENT" | "ABSENT";
 
@@ -11,8 +12,10 @@ export interface Employee {
   id: number;
   name: string;
   phone: string | null;
-  position: string;
+  position?: string | null;
   defaultDailyWage: MoneyValue;
+  payType?: PayType;
+  payRate?: MoneyValue | null;
   active: boolean;
   notes: string | null;
   version: number;
@@ -25,9 +28,10 @@ export interface Employee {
 export interface EmployeeInput {
   name: string;
   phone?: string;
-  position: string;
   defaultDailyWage: string;
   notes?: string;
+  payType?: PayType;
+  payRate?: string;
 }
 
 export interface EmployeeTransaction {
@@ -73,6 +77,8 @@ export interface EmployeeTotals {
   advances: MoneyValue;
   payments: MoneyValue;
   netEntitlement: MoneyValue;
+  salaryPaid?: MoneyValue;
+  salaryAccruals?: MoneyValue;
 }
 
 export interface EmployeeStatement {
@@ -90,7 +96,10 @@ export interface EmployeeAttendance {
   employeeActive: boolean;
   businessDate: string;
   status: EmployeeAttendanceStatus | null;
+  monthlyDayValue?: MoneyValue;
   dailyWageAmount: MoneyValue;
+  payType?: PayType;
+  payRate?: MoneyValue;
   dailyWageTransactionId: number | null;
   dailyWageTransactionStatus: EmployeeTransactionStatus | null;
   version: number;

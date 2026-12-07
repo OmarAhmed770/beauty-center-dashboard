@@ -137,6 +137,7 @@ public class InvoiceItem extends BaseAuditEntity {
         this.itemNameEnglishSnapshot = snapshot.itemNameEnglish();
         this.itemTypeSnapshot = snapshot.itemType();
         this.quantity = snapshot.quantity();
+        this.consumedGrams = snapshot.consumedGrams();
         this.unitOriginalSellingPrice = snapshot.unitSellingPrice();
         this.unitCostSnapshot = snapshot.unitCost();
         this.installationFeeSnapshot = snapshot.installationFee();
@@ -165,6 +166,10 @@ public class InvoiceItem extends BaseAuditEntity {
     public String getItemNameArabicSnapshot() { return itemNameArabicSnapshot; }
     public String getItemNameEnglishSnapshot() { return itemNameEnglishSnapshot; }
     public CatalogItemType getItemTypeSnapshot() { return itemTypeSnapshot; }
+    @Column(name = "consumed_grams", precision = 19, scale = 3)
+    private BigDecimal consumedGrams;
+    public BigDecimal getSoldGrams() { return consumedGrams == null ? quantity : consumedGrams; }
+    public boolean hasConsumedGrams() { return consumedGrams != null; }
     public BigDecimal getQuantity() { return quantity; }
     public BigDecimal getUnitOriginalSellingPrice() { return unitOriginalSellingPrice; }
     public BigDecimal getUnitCostSnapshot() { return unitCostSnapshot; }

@@ -155,4 +155,11 @@ public class EmployeeTransaction extends BaseAuditEntity {
         this.cancelledBy = cancelledBy;
         this.cancellationReason = cancellationReason;
     }
+    @Column(name = "payroll_deduction")
+    private Boolean payrollDeduction;
+    @Column(name = "applied_salary_id")
+    private Long appliedSalaryId;
+    void includeInPayroll() { payrollDeduction = true; }
+    void applyToSalary(long id) { appliedSalaryId = id; }
 }
+

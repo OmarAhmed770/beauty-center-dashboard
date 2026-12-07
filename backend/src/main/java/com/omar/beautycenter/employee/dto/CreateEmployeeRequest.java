@@ -1,5 +1,7 @@
 package com.omar.beautycenter.employee.dto;
 
+import com.omar.beautycenter.common.EgyptianMobile;
+
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
@@ -12,10 +14,9 @@ public record CreateEmployeeRequest(
         @Size(max = 150, message = "Name must not exceed 150 characters.")
         String name,
 
-        @Size(max = 50, message = "Phone must not exceed 50 characters.")
+        @jakarta.validation.constraints.Pattern(regexp=EgyptianMobile.FORMAT, message=EgyptianMobile.MESSAGE)
         String phone,
 
-        @NotBlank(message = "Position is required.")
         @Size(max = 100, message = "Position must not exceed 100 characters.")
         String position,
 
@@ -25,5 +26,12 @@ public record CreateEmployeeRequest(
         BigDecimal defaultDailyWage,
 
         @Size(max = 2000, message = "Notes must not exceed 2000 characters.")
-        String notes) {
+        String notes,
+        com.omar.beautycenter.employee.PayType payType,
+        @DecimalMin("0.00") @Digits(integer = 17, fraction = 2) BigDecimal payRate) {
+    public CreateEmployeeRequest { phone = EgyptianMobile.clean(phone); }
+
+    public CreateEmployeeRequest(String name, String phone, String position, BigDecimal defaultDailyWage, String notes) {
+        this(name, phone, position, defaultDailyWage, notes, null, null);
+    }
 }

@@ -26,7 +26,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import com.omar.beautycenter.auth.ClientAuthPolicy;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,7 +40,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final EmployeeRepository employeeRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final ClientAuthPolicy passwordEncoder;
     private final LoginProtectionProperties loginProtectionProperties;
     private final Clock clock;
     private final AuditLogService auditLogService;
@@ -48,7 +48,7 @@ public class UserService {
     public UserService(
             UserRepository userRepository,
             EmployeeRepository employeeRepository,
-            PasswordEncoder passwordEncoder,
+            ClientAuthPolicy passwordEncoder,
             LoginProtectionProperties loginProtectionProperties,
             Clock clock,
             AuditLogService auditLogService) {
@@ -119,6 +119,7 @@ public class UserService {
 
     @Transactional
     public boolean isLoginAllowed(String username) {
+        if (passwordEncoder.offline()) return true;
         String normalizedUsername = normalizeLoginUsername(username);
         if (normalizedUsername == null) {
             return true;
@@ -130,6 +131,7 @@ public class UserService {
 
     @Transactional
     public void recordFailedLogin(String username) {
+        if (passwordEncoder.offline()) return;
         String normalizedUsername = normalizeLoginUsername(username);
         if (normalizedUsername == null) {
             return;
@@ -263,7 +265,7 @@ public class UserService {
         Role role = validateRegistrationRole(request.role());
         user.approveRegistration(Set.of(role));
         user.setPermissions(managedPermissions(request.permissions()));
-        linkStaffEmployee(user, Set.of(role), request.employeeLinkMode(), request.employeeId());
+        linkStaffEmployee(user, Set.of(role), request.employeeLinkMode() == null ? EmployeeLinkMode.NONE : request.employeeLinkMode(), request.employeeId());
         UserResponse response = UserResponse.from(userRepository.saveAndFlush(user));
         auditLogService.record("STAFF_REGISTRATION_APPROVED", "USER", user.getId(), null,
                 Map.of(
@@ -317,7 +319,10 @@ public class UserService {
         return normalized;
     }
 
-    private static void validatePassword(String rawPassword) {
+    private void validatePassword(String rawPassword) {
+        if (rawPassword == null || rawPassword.isEmpty()) throw new BusinessRuleException("Password is required.");
+        if (passwordEncoder.offline()) return;
+        if (rawPassword.isBlank()) throw new BusinessRuleException("Password is required.");
         if (rawPassword == null || rawPassword.length() < MINIMUM_PASSWORD_LENGTH) {
             throw new BusinessRuleException(
                     "Password must contain at least 12 characters.");
@@ -328,8 +333,9 @@ public class UserService {
         }
     }
 
-    private static void validateRegistrationPassword(String rawPassword) {
+    private void validateRegistrationPassword(String rawPassword) {
         validatePassword(rawPassword);
+        if (passwordEncoder.offline()) return;
         boolean hasLetter = rawPassword.codePoints().anyMatch(Character::isLetter);
         boolean hasDigit = rawPassword.codePoints().anyMatch(Character::isDigit);
         if (!hasLetter || !hasDigit) {

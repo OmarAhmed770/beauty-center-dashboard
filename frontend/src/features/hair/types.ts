@@ -7,6 +7,9 @@ export interface HairConfiguration {
   hairItemCode: string;
   hairItemNameArabic: string;
   hairItemNameEnglish: string;
+  stockType?: string | null;
+  alertGrams?: MoneyValue | null;
+  lengthCm?: number | null;
   brand: string;
   length: string;
   color: string | null;

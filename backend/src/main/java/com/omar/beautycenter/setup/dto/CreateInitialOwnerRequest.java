@@ -13,8 +13,7 @@ public record CreateInitialOwnerRequest(
         @NotBlank(message = "Display name is required.")
         @Size(max = 150, message = "Display name must not exceed 150 characters.")
         String displayName,
-        @NotBlank(message = "Password is required.")
-        @Size(max = 200, message = "Password must not exceed 200 characters.")
+        @com.omar.beautycenter.auth.PasswordInput(message = "Password is required.")
         String password,
         @Size(max = 150, message = "Business name must not exceed 150 characters.")
         String businessName,

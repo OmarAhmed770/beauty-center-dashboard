@@ -34,6 +34,7 @@ public class CatalogCategoryService {
                 nameEnglish,
                 Boolean.TRUE.equals(request.active()),
                 CatalogValidation.optionalText(request.description(), "Description", 1000));
+        category.getStock().configure(request.stock(), false);
         return CatalogCategoryResponse.from(categoryRepository.saveAndFlush(category));
     }
 
@@ -48,6 +49,7 @@ public class CatalogCategoryService {
                 nameArabic,
                 nameEnglish,
                 CatalogValidation.optionalText(request.description(), "Description", 1000));
+        category.getStock().configure(request.stock(), false);
         return CatalogCategoryResponse.from(categoryRepository.saveAndFlush(category));
     }
 

@@ -13,18 +13,21 @@ import { requestPublicBusinessIdentity } from "@/lib/api/auth";
 import { getArabicApiErrorMessage } from "@/lib/api/errors";
 import type { UserResponse } from "@/types/auth";
 
-const loginSchema = z.object({
+import { useOfflinePassword } from "@/lib/offline-password";
+
+const loginSchema = (offlinePassword: boolean) => z.object({
   username: z.string().trim().min(1, "اسم المستخدم مطلوب").max(100, "اسم المستخدم طويل جدًا"),
-  password: z.string().min(1, "كلمة المرور مطلوبة").max(200, "كلمة المرور طويلة جدًا"),
+  password: offlinePassword ? z.string().min(1, "كلمة المرور مطلوبة") : z.string().min(1, "كلمة المرور مطلوبة").max(200, "كلمة المرور طويلة جدًا"),
 });
 
-type LoginValues = z.infer<typeof loginSchema>;
+type LoginValues = z.infer<ReturnType<typeof loginSchema>>;
 
 function startPathFor(user: UserResponse): string {
   return user.roles.includes("OWNER") || user.permissions.includes("DASHBOARD") ? "/dashboard" : "/orders/new";
 }
 
 export function LoginPage() {
+  const offlinePassword = useOfflinePassword();
   const { token, user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -32,7 +35,7 @@ export function LoginPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const identity = useQuery({ queryKey: ["public-business-identity"], queryFn: requestPublicBusinessIdentity, retry: false, staleTime: 5 * 60_000 });
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginValues>({
-    resolver: zodResolver(loginSchema),
+    resolver: zodResolver(loginSchema(offlinePassword)),
     defaultValues: { username: "", password: "" },
   });
 

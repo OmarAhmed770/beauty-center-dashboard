@@ -70,4 +70,18 @@ class FinancialFormulaServiceTest {
     private static BigDecimal money(String value) {
         return new BigDecimal(value);
     }
+
+    @Test
+    void payrollCashViewIsSeparateFromAccrualProfitAndNeverDeductsThePaymentTwice() {
+        FinancialTotals result = service.calculate(new FinancialInputs(
+                money("1000"), money("100"), money("50"), 2,
+                money("120"), money("100"), money("20"), money("30"), money("0"), money("350"),
+                money("80"), money("850"), money("120"), money("350"), money("0"), money("0"),
+                money("200"), money("350")));
+        assertThat(result.netSales()).isEqualByComparingTo("850");
+        assertThat(result.employeeCost()).isEqualByComparingTo("350");
+        assertThat(result.netProfit()).isEqualByComparingTo("300");
+        assertThat(result.netAfterSalaries()).isEqualByComparingTo("330");
+        assertThat(result.expectedCash()).isEqualByComparingTo("380");
+    }
 }

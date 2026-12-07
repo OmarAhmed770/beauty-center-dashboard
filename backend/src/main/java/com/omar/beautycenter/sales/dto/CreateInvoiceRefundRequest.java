@@ -29,7 +29,16 @@ public record CreateInvoiceRefundRequest(
         List<@Valid InvoicePaymentRequest> payments,
 
         @Size(max = 100, message = "A refund cannot contain more than 100 returned hair lines.")
-        List<@Valid HairRefundReturnRequest> hairReturns) {
+        List<@Valid HairRefundReturnRequest> hairReturns,
+        @Size(max = 100) List<@NotNull @Valid StockReturn> stockReturns) {
+
+    public record StockReturn(@NotNull @Positive Long invoiceItemId,
+            @NotNull @Positive @Digits(integer = 16, fraction = 3) BigDecimal quantity) {}
+
+    public CreateInvoiceRefundRequest(LocalDate businessDate, BigDecimal amount, String reason,
+            List<InvoicePaymentRequest> payments, List<HairRefundReturnRequest> hairReturns) {
+        this(businessDate, amount, reason, payments, hairReturns, null);
+    }
 
     public CreateInvoiceRefundRequest(
             LocalDate businessDate,

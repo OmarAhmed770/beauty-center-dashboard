@@ -26,19 +26,22 @@ public class AuthService {
     private final UserService userService;
     private final AuditLogService auditLogService;
 
-    public AuthService(
+    private final ClientAuthPolicy policy;
+
+    public AuthService(ClientAuthPolicy policy,
             AuthenticationManager authenticationManager,
             JwtService jwtService,
             UserService userService,
             AuditLogService auditLogService) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
+        this.policy = policy;
         this.userService = userService;
         this.auditLogService = auditLogService;
     }
 
     public AccessTokenResponse login(LoginRequest request) {
-        if (request.password().getBytes(StandardCharsets.UTF_8).length
+        if (!policy.offline() && request.password().getBytes(StandardCharsets.UTF_8).length
                 > BCRYPT_MAX_PASSWORD_BYTES) {
             BadCredentialsException exception = new BadCredentialsException(
                     "Invalid username or password.");

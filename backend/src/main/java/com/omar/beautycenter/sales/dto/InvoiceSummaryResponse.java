@@ -9,6 +9,7 @@ import java.time.LocalDateTime;
 public record InvoiceSummaryResponse(
         Long id,
         String invoiceNumber,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer dailyNo,
         LocalDate businessDate,
         String customerName,
         String customerPhone,
@@ -20,12 +21,12 @@ public record InvoiceSummaryResponse(
         String createdBy,
         LocalDateTime createdAt,
         String completedBy,
-        LocalDateTime completedAt) {
+        LocalDateTime completedAt, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) com.omar.beautycenter.sales.InvoiceDebts.Balance debt) {
 
-    public static InvoiceSummaryResponse from(Invoice invoice) {
+    public static InvoiceSummaryResponse from(Invoice invoice, com.omar.beautycenter.sales.InvoiceDebts.Balance debt) {
         return new InvoiceSummaryResponse(
                 invoice.getId(),
-                invoice.getInvoiceNumber(),
+                invoice.getInvoiceNumber(), invoice.getDailyNo(),
                 invoice.getBusinessDate(),
                 invoice.getCustomerName(),
                 invoice.getCustomerPhone(),
@@ -37,6 +38,6 @@ public record InvoiceSummaryResponse(
                 invoice.getCreatedBy(),
                 invoice.getCreatedAt(),
                 invoice.getCompletedBy(),
-                invoice.getCompletedAt());
+                invoice.getCompletedAt(), debt);
     }
 }

@@ -1,3 +1,4 @@
+import { demoMode } from "@/lib/demo-mode";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadingState } from "@/components/shared/loading-state";
@@ -8,7 +9,7 @@ export function ProtectedRoute() {
   const { token, user, isLoading, currentUserError, retryCurrentUser } = useAuth();
   const location = useLocation();
 
-  if (!token) {
+  if (!demoMode && !token) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 

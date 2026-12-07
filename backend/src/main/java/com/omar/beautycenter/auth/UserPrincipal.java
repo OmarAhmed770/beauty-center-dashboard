@@ -54,6 +54,11 @@ public final class UserPrincipal implements UserDetails {
                 user.getPermissions());
     }
 
+    public static UserPrincipal demoViewer() {
+        return new UserPrincipal(-1L, "DEMO_VIEWER", "زائر", "", true, RegistrationStatus.APPROVED,
+                Set.of(Role.OWNER), Set.of(SystemPermission.values()));
+    }
+
     public Long id() {
         return id;
     }

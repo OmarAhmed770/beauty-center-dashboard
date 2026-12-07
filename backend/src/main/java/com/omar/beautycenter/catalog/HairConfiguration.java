@@ -88,6 +88,22 @@ public class HairConfiguration extends BaseAuditEntity {
         this.effectiveDate = effectiveDate;
     }
 
+    @Column(name = "stock_type", length = 65)
+    private String stockType;
+    @Column(name = "length_cm")
+    private Integer lengthCm;
+    @Column(name = "alert_grams", precision = 19, scale = 3)
+    private BigDecimal alertGrams;
+    void markStockLine(String type, Integer cm, BigDecimal alert) {
+        stockType = type;
+        lengthCm = cm;
+        alertGrams = alert;
+    }
+    public String getStockType() { return stockType; }
+    public Integer getLengthCm() { return lengthCm; }
+    public BigDecimal getAlertGrams() { return alertGrams; }
+    public void setAlertGrams(BigDecimal alert) { alertGrams = alert; }
+
     public Long getId() {
         return id;
     }

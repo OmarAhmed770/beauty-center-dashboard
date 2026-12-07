@@ -13,6 +13,7 @@ public enum SystemPermission {
     DAILY_CLOSING,
     REPORTS,
     INVOICES_AND_RETURNS,
+    MANAGE_DEBTS,
     SETTINGS,
     BACKUP_MANAGEMENT;
 

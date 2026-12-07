@@ -58,6 +58,16 @@ public class DailyClosing extends BaseAuditEntity {
     private BigDecimal costOfSoldItems;
     @Column(name = "net_profit", nullable = false, precision = 19, scale = 2)
     private BigDecimal netProfit;
+    @Column(name = "salaries_paid", precision = 19, scale = 2)
+    private BigDecimal salariesPaid;
+    @Column(name = "net_after_salaries", precision = 19, scale = 2)
+    private BigDecimal netAfterSalaries;
+    @Column(name = "paid_bonus_total", precision = 19, scale = 2)
+    private BigDecimal paidBonusTotal;
+    @Column(name = "salary_accruals", precision = 19, scale = 2)
+    private BigDecimal salaryAccruals;
+    @Column(name = "hair_sold_grams", precision = 19, scale = 3, updatable = false)
+    private BigDecimal hairSoldGrams;
     @Column(name = "cash_received", nullable = false, precision = 19, scale = 2)
     private BigDecimal cashReceived;
     @Column(name = "cash_expenses", nullable = false, precision = 19, scale = 2)
@@ -93,7 +103,8 @@ public class DailyClosing extends BaseAuditEntity {
 
     protected DailyClosing() { }
 
-    public DailyClosing(LocalDate businessDate, int closingVersion) {
+    public DailyClosing(LocalDate businessDate, int closingVersion, BigDecimal hairSoldGrams) {
+        this.hairSoldGrams = hairSoldGrams;
         this.businessDate = businessDate;
         this.closingVersion = closingVersion;
         this.status = DailyClosingStatus.OPEN;
@@ -130,6 +141,11 @@ public class DailyClosing extends BaseAuditEntity {
         this.employeePayments = summary.employeePayments();
         this.costOfSoldItems = summary.costOfSoldItemsAndHair();
         this.netProfit = summary.netProfit();
+        this.salariesPaid = summary.salariesPaid();
+        // V19 preserves the pre-bonus subtotal; freeze the bonus separately for each new version.
+        this.netAfterSalaries = summary.netSalesAfterExpenses().subtract(summary.salariesPaid());
+        this.paidBonusTotal = summary.paidBonuses();
+        this.salaryAccruals = summary.salaryAccruals();
         this.cashReceived = summary.cashPaymentsReceived();
         this.cashExpenses = summary.cashExpenses();
         this.cashEmployeeOutflows = summary.cashEmployeePayments();
@@ -172,6 +188,11 @@ public class DailyClosing extends BaseAuditEntity {
     public BigDecimal getEmployeePayments() { return employeePayments; }
     public BigDecimal getCostOfSoldItems() { return costOfSoldItems; }
     public BigDecimal getNetProfit() { return netProfit; }
+    public BigDecimal getSalariesPaid() { return salariesPaid; }
+    public BigDecimal getNetAfterSalaries() { return paidBonusTotal == null ? netAfterSalaries : netAfterSalaries.subtract(paidBonusTotal); }
+    public BigDecimal getPaidBonusTotal() { return paidBonusTotal; }
+    public BigDecimal getSalaryAccruals() { return salaryAccruals; }
+    public BigDecimal getHairSoldGrams() { return hairSoldGrams; }
     public BigDecimal getCashReceived() { return cashReceived; }
     public BigDecimal getCashExpenses() { return cashExpenses; }
     public BigDecimal getCashEmployeeOutflows() { return cashEmployeeOutflows; }

@@ -1,3 +1,4 @@
+import { useBusinessDate } from "@/lib/business-day";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
@@ -14,17 +15,17 @@ import { catalogKeys, getCatalogItem } from "@/features/catalog/api";
 import { searchDiscounts } from "@/features/discounts/api";
 import { hairKeys, previewHairCalculation, searchHairConfigurations } from "@/features/hair/api";
 import { hairPreviewSchema, type HairPreviewFormValues } from "@/features/hair/model";
-import { cairoDateIso } from "@/components/shared/date-range-filter";
 import { getArabicApiErrorMessage } from "@/lib/api/errors";
 import { formatMoney } from "@/lib/format";
 
 export function HairPreviewPanel({ onAddConfiguration }: { onAddConfiguration?: () => void }) {
+  const today = useBusinessDate();
   const { hasPermission } = useAuth();
   const canViewCostAndOverride = hasPermission("SERVICES_AND_PRICES");
   const queryClient = useQueryClient();
   const [manualPriceOpen, setManualPriceOpen] = useState(false);
-  const configurationsQuery = useQuery({ queryKey: hairKeys.list({ active: true, effectiveOn: cairoDateIso(), size: 100 }), queryFn: () => searchHairConfigurations({ active: true, effectiveOn: cairoDateIso(), page: 0, size: 100 }), staleTime: 60_000 });
-  const discountsQuery = useQuery({ queryKey: ["discounts", "hair-preview", cairoDateIso()], queryFn: () => searchDiscounts({ active: true, applicableDate: cairoDateIso(), page: 0, size: 100 }), staleTime: 60_000 });
+  const configurationsQuery = useQuery({ queryKey: hairKeys.list({ active: true, effectiveOn: today, size: 100 }), queryFn: () => searchHairConfigurations({ active: true, effectiveOn: today, page: 0, size: 100 }), staleTime: 60_000 });
+  const discountsQuery = useQuery({ queryKey: ["discounts", "hair-preview", today], queryFn: () => searchDiscounts({ active: true, applicableDate: today, page: 0, size: 100 }), staleTime: 60_000 });
   const { register, handleSubmit, watch, resetField, setError, formState: { errors } } = useForm<HairPreviewFormValues>({ resolver: zodResolver(hairPreviewSchema), defaultValues: { configurationId: "", quantity: "1", discountId: "", overrideAmount: "", overrideReason: "" } });
   const values = watch();
   const selectedConfiguration = configurationsQuery.data?.content.find((configuration) => String(configuration.id) === values.configurationId);

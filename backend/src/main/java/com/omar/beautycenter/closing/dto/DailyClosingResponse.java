@@ -48,12 +48,20 @@ public record DailyClosingResponse(
         String reopeningReason,
         int reopenCount,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt) {
+        LocalDateTime updatedAt,
+        BigDecimal salariesPaid,
+        BigDecimal netAfterSalaries,
+        BigDecimal salaryAccruals,
+        List<ClosingEmployeePaymentResponse> salaryPaymentBreakdown,
+        BigDecimal hairSoldGrams, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) com.omar.beautycenter.closing.ClosingDebts.Summary debt,
+        BigDecimal paidBonuses, List<ClosingEmployeePaymentResponse> bonusBreakdown) {
 
     public static DailyClosingResponse from(
             DailyClosing closing,
             List<DailyClosingPaymentTotal> payments,
-            List<DailyClosingExpenseTotal> expenses) {
+            List<DailyClosingExpenseTotal> expenses,
+            List<ClosingEmployeePaymentResponse> salaryPayments, com.omar.beautycenter.closing.ClosingDebts.Summary debt,
+            List<ClosingEmployeePaymentResponse> bonusBreakdown) {
         return new DailyClosingResponse(
                 closing.getId(), closing.getBusinessDate(), closing.getClosingVersion(), closing.getStatus(), closing.getGrossSales(),
                 closing.getDiscounts(), closing.getRefunds(), closing.getNetSales(),
@@ -72,6 +80,7 @@ public record DailyClosingResponse(
                         total.getExpenseCount())).toList(),
                 closing.getClosedBy(), closing.getClosedAt(), closing.getNotes(), closing.getReopenedBy(),
                 closing.getReopenedAt(), closing.getReopeningReason(), closing.getReopenCount(),
-                closing.getCreatedAt(), closing.getUpdatedAt());
+                closing.getCreatedAt(), closing.getUpdatedAt(), closing.getSalariesPaid(), closing.getNetAfterSalaries(), closing.getSalaryAccruals(), salaryPayments,
+                closing.getHairSoldGrams(), debt, closing.getPaidBonusTotal(), bonusBreakdown);
     }
 }

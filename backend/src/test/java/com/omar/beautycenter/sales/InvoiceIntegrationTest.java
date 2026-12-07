@@ -1,7 +1,7 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.sales;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -38,6 +38,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.time.ZoneId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +59,8 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -62,9 +68,8 @@ import org.springframework.test.web.servlet.ResultActions;
 @Import(InvoiceIntegrationTest.ClosedDateTestConfiguration.class)
 class InvoiceIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
-    private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 7, 26);
+    private static final LocalDate BUSINESS_DATE = LocalDate.of(2042, 7, 26);
 
     @Autowired
     private MockMvc mockMvc;
@@ -83,6 +88,14 @@ class InvoiceIntegrationTest {
 
     @Autowired
     private TestBusinessDateWriteGuard dateWriteGuard;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @org.junit.jupiter.api.AfterEach
+    void clearCatalogStockFixtures() {
+        jdbcTemplate.update("DELETE FROM catalog_stock_sales");
+    }
 
     @BeforeEach
     void cleanDatabase() {
@@ -108,6 +121,68 @@ class InvoiceIntegrationTest {
         jdbcTemplate.update("DELETE FROM employee_transactions");
         jdbcTemplate.update("DELETE FROM employees");
         userRepository.deleteAll();
+    }
+
+    @Autowired private java.time.Clock debtClock;
+
+    @Test
+    void debtCollectionsStaySeparateAndSerializeConcurrentPayments() throws Exception {
+        String owner=createUserAndLogin("collection-owner",Role.OWNER);
+        String staff=createUserAndLogin("collection-cashier",Role.RECEPTIONIST);
+        var today=LocalDate.now(debtClock);
+        var item=createCatalogItem("COLLECTION_SERVICE","3000.00","500.00");
+        var cash=paymentMethodId("CASH");
+        var lines=List.of(new QuickOrderLineRequest(item,BigDecimal.ONE,null,null,null));
+        var method=List.of(new QuickOrderPaymentRequest(cash,null,null));
+        var pool=Executors.newFixedThreadPool(5);
+        try {
+            mockMvc.perform(get("/api/v1/debts").header(HttpHeaders.AUTHORIZATION,bearer(staff))).andExpect(status().isForbidden());
+            var old=new CreateQuickOrderRequest(today.minusDays(1),lines,method,"debt-old",null,null,null,
+                    new CreateQuickOrderRequest.DebtRequest("First","٠١٠٠-٠٠٠٠٠٠١",new BigDecimal("2500")));
+            var current=new CreateQuickOrderRequest(today,lines,method,"debt-current",null,null,null,
+                    new CreateQuickOrderRequest.DebtRequest("Different name","01000000001",new BigDecimal("1000")));
+            var historical = readJson(quickOrder(staff,old).andExpect(status().isCreated()).andReturn());
+            // Prior-day fixture: production posting no longer accepts a caller-supplied day.
+            jdbcTemplate.update("UPDATE invoices SET business_date=? WHERE id=?", today.minusDays(1), historical.get("invoiceId").asLong());
+            long invoice=readJson(quickOrder(staff,current).andExpect(status().isCreated()).andReturn()).get("invoiceId").asLong();
+            assertThat(jdbcTemplate.queryForObject("select name from customers where phone='01000000001'",String.class)).isEqualTo("First");
+            assertThat(jdbcTemplate.queryForObject("select sum(remaining) from debt_balances",BigDecimal.class)).isEqualByComparingTo("2500");
+            var ids=jdbcTemplate.queryForList("select id from customer_debts order by id",Long.class);
+            String path="/api/v1/debts/"+ids.get(0)+"/payments";
+            String body=objectMapper.writeValueAsString(Map.of("amount",500,"paymentMethodId",cash));
+            var start=new CountDownLatch(1);
+            var calls=new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for(int n=0;n<5;n++) calls.add(pool.submit(()->{start.await();return mockMvc.perform(post(path).with(csrf())
+                    .header(HttpHeaders.AUTHORIZATION,bearer(owner)).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andReturn().getResponse().getStatus();}));
+            start.countDown();
+            var codes=new java.util.ArrayList<Integer>();
+            for(var call:calls) codes.add(call.get(30,TimeUnit.SECONDS));
+            assertThat(codes).containsExactlyInAnyOrder(200,409,409,409,409);
+            mockMvc.perform(get("/api/v1/debts/{id}/history",ids.get(0)).header(HttpHeaders.AUTHORIZATION,bearer(owner)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2));
+            mockMvc.perform(post("/api/v1/daily-closings/{day}/close",today).with(csrf()).header(HttpHeaders.AUTHORIZATION,bearer(owner))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"actualCash\":1000}"))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.netSales").value(3000))
+                    .andExpect(jsonPath("$.debt.collections").value(500)).andExpect(jsonPath("$.debt.actualCollected").value(1500))
+                    .andExpect(jsonPath("$.debt.customers[0].remaining").value(2000));
+            mockMvc.perform(post("/api/v1/daily-closings/{day}/reopen",today).with(csrf()).header(HttpHeaders.AUTHORIZATION,bearer(owner))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"test correction\"}")).andExpect(status().isOk());
+            long payment=jdbcTemplate.queryForObject("select id from debt_payments where debt_id=?",Long.class,ids.get(0));
+            mockMvc.perform(post(path+"/"+payment+"/cancel").with(csrf()).header(HttpHeaders.AUTHORIZATION,bearer(owner))
+                    .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"test reversal\"}")).andExpect(status().isOk());
+            assertThat(jdbcTemplate.queryForObject("select remaining from debt_balances where id=?",BigDecimal.class,ids.get(0))).isEqualByComparingTo("500");
+            refund(owner,invoice,today,"10.00","test").andExpect(status().isConflict());
+            cancel(owner,invoice,"test").andExpect(status().isOk()).andExpect(jsonPath("$.debt.status").value("CANCELLED"));
+            mockMvc.perform(get("/api/v1/daily-closings/{day}",today).header(HttpHeaders.AUTHORIZATION,bearer(owner)))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.debt.actualCollected").value(1500));
+        } finally {
+            pool.shutdownNow();
+            jdbcTemplate.update("delete from closing_debt_customers");
+            jdbcTemplate.update("delete from debt_payments");
+            jdbcTemplate.update("delete from customer_debts");
+            jdbcTemplate.update("delete from customers");
+        }
     }
 
     @Test
@@ -202,7 +277,7 @@ class InvoiceIntegrationTest {
     }
 
     @Test
-    void requiredPaymentReferenceIsEnforcedWithoutPartialReplacement() throws Exception {
+    void invoicePaymentReferenceIsOptionalAndPreservedWhenSupplied() throws Exception {
         String token = createUserAndLogin(
                 "reception", Role.RECEPTIONIST, Set.of(SystemPermission.INVOICES_AND_RETURNS));
         long invoiceId = createDraftWithItem(
@@ -213,15 +288,13 @@ class InvoiceIntegrationTest {
                 .andExpect(status().isOk());
 
         setPayments(token, invoiceId, payment("FAWRY", "100.00", null))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(
-                        "A reference number is required for the selected payment method."));
+                .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/invoices/{invoiceId}", invoiceId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.payments.length()").value(1))
-                .andExpect(jsonPath("$.payments[0].paymentMethodCode").value("CASH"));
+                .andExpect(jsonPath("$.payments[0].paymentMethodCode").value("FAWRY"));
 
         setPayments(token, invoiceId, payment("FAWRY", "100.00", "FW-123"))
                 .andExpect(status().isOk())
@@ -253,9 +326,16 @@ class InvoiceIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(ownerToken)))
                 .andExpect(status().isConflict());
 
-        String receptionistToken = createUserAndLogin("reception", Role.RECEPTIONIST);
+        String receptionistToken = createUserAndLogin("reception", Role.RECEPTIONIST, Set.of(SystemPermission.INVOICES_AND_RETURNS));
         cancel(receptionistToken, invoiceId, "Not permitted")
                 .andExpect(status().isForbidden());
+        dateWriteGuard.close(BUSINESS_DATE);
+        cancel(ownerToken, invoiceId, "Closed day").andExpect(status().isConflict());
+        dateWriteGuard.clear();
+        cancel(ownerToken, invoiceId, " ").andExpect(status().isBadRequest());
+        JsonNode beforeCancel = readJson(mockMvc.perform(get("/api/v1/dashboard").header(HttpHeaders.AUTHORIZATION, bearer(ownerToken))
+                        .param("filter", "CUSTOM").param("fromDate", BUSINESS_DATE.toString()).param("toDate", BUSINESS_DATE.toString()))
+                .andExpect(status().isOk()).andReturn());
         cancel(ownerToken, invoiceId, "Customer sale voided")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
@@ -263,6 +343,17 @@ class InvoiceIntegrationTest {
                 .andExpect(jsonPath("$.cancelledBy").value("owner"))
                 .andExpect(jsonPath("$.items.length()").value(1))
                 .andExpect(jsonPath("$.payments.length()").value(1));
+        cancel(ownerToken, invoiceId, "Duplicate").andExpect(status().isConflict());
+        mockMvc.perform(get("/api/v1/invoices").header(HttpHeaders.AUTHORIZATION, bearer(ownerToken)).param("status", "CANCELLED"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id").value(invoiceId));
+        mockMvc.perform(get("/api/v1/dashboard").header(HttpHeaders.AUTHORIZATION, bearer(ownerToken))
+                        .param("filter", "CUSTOM").param("fromDate", BUSINESS_DATE.toString()).param("toDate", BUSINESS_DATE.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.netSales").value(0))
+                .andExpect(jsonPath("$.cashPaymentsReceived").value(0))
+                .andExpect(jsonPath("$.expectedCashBalance").value(beforeCancel.path("expectedCashBalance").decimalValue().subtract(new BigDecimal("250")).doubleValue()))
+                .andExpect(jsonPath("$.topServicesAndProducts.length()").value(0));
+        mockMvc.perform(get("/api/v1/daily-closings/{date}/preview", BUSINESS_DATE).header(HttpHeaders.AUTHORIZATION, bearer(ownerToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.liveFinancials.netSales").value(0));
 
         assertThat(count("invoice_items")).isEqualTo(1);
         assertThat(count("invoice_payments")).isEqualTo(1);
@@ -419,7 +510,7 @@ class InvoiceIntegrationTest {
     }
 
     @Test
-    void simpleOrdersValidatePaymentMethodsEmployeesAndRequiredReferences() throws Exception {
+    void simpleOrdersValidateMastersAndAcceptOptionalReferences() throws Exception {
         String token = createUserAndLogin("simple-masters", Role.ADMIN);
         long cashMethodId = paymentMethodId("CASH");
 
@@ -446,14 +537,12 @@ class InvoiceIntegrationTest {
 
         long fawryMethodId = paymentMethodId("FAWRY");
         simpleOrder(token, simpleOrderRequest("Manual service", "50.00", fawryMethodId, null, null))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value(
-                        "A reference number is required for the selected payment method."));
+                .andExpect(status().isCreated());
         simpleOrder(token, simpleOrderRequest("Manual service", "50.00", fawryMethodId, "FW-123", null))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.payments[0].referenceNumber").value("FW-123"));
 
-        assertThat(count("invoices")).isEqualTo(1);
+        assertThat(count("invoices")).isEqualTo(2);
     }
 
     @Test
@@ -660,6 +749,29 @@ class InvoiceIntegrationTest {
     }
 
     @Test
+    void partialPaymentOnlyCompletesWithDebtAndClosingSeparatesCreditFromCash() throws Exception {
+        String token = createUserAndLogin("credit-owner", Role.OWNER);
+        long item = createCatalogItem("CREDIT_SERVICE", "3000.00", "50.00");
+        var normal = quickOrderRequest(List.of(new QuickOrderLineRequest(item, BigDecimal.ONE,null,null,null)),
+                List.of(new QuickOrderPaymentRequest(paymentMethodId("CASH"),new BigDecimal("1000.00"),null)), "partial");
+        quickOrder(token,normal).andExpect(status().isConflict());
+        var credit = new CreateQuickOrderRequest(BUSINESS_DATE,normal.lines(),normal.payments(),"credit",null,null,null,
+                new CreateQuickOrderRequest.DebtRequest("Test Customer","01112345678",new BigDecimal("1000.00")));
+        try {
+            quickOrder(token,credit).andExpect(status().isCreated()).andExpect(jsonPath("$.total").value(3000));
+            mockMvc.perform(get("/api/v1/daily-closings/{day}/preview",BUSINESS_DATE)
+                    .header(HttpHeaders.AUTHORIZATION,bearer(token))).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.liveFinancials.netSales").value(3000))
+                    .andExpect(jsonPath("$.liveFinancials.cashPaymentsReceived").value(1000))
+                    .andExpect(jsonPath("$.debt.creditMethodTotal").value(2000))
+                    .andExpect(jsonPath("$.debt.actualCollected").value(1000));
+        } finally {
+            jdbcTemplate.update("delete from customer_debts");
+            jdbcTemplate.update("delete from customers");
+        }
+    }
+
+    @Test
     void cashReconciliationCountsCashOrdersOfEveryItemKindButExcludesCardAndWallet() throws Exception {
         String token = createUserAndLogin("cash-reconciliation-owner", Role.OWNER);
         long serviceItemId = createCatalogItem("CASH_SERVICE", "100.00", "25.00");
@@ -834,6 +946,286 @@ class InvoiceIntegrationTest {
         adjustHairStock(adminToken, hairItemId, "1.000", "غير مسموح")
                 .andExpect(status().isForbidden());
         assertThat(hairStock(hairItemId)).isEqualByComparingTo("5.000");
+    }
+
+    @Test
+    void departmentQueuesIncrementPerOrderAndPersistForReprintsAndIdempotentRetries() throws Exception {
+        String token = createUserAndLogin("queue-owner", Role.OWNER);
+        long pedicure = createCatalogItem("QUEUE_PEDICURE", "100.00", "20.00");
+        long dye = createCatalogItem("QUEUE_DYE", "150.00", "30.00");
+        JsonNode first = savedQueueOrder(token, "queue-one", pedicure);
+        assertThat(first.path("departmentQueues").size()).isEqualTo(1);
+        assertThat(first.at("/departmentQueues/0/number").asInt()).isEqualTo(1);
+        assertThat(first.at("/departmentQueues/0/queueDate").asText())
+                .isEqualTo(BUSINESS_DATE.toString());
+        JsonNode mixed = savedQueueOrder(token, "queue-two", pedicure, pedicure, dye);
+        assertThat(mixed.path("departmentQueues").size()).isEqualTo(2);
+        assertThat(mixed.at("/departmentQueues/0/number").asInt()).isEqualTo(2);
+        assertThat(mixed.at("/departmentQueues/0/itemIds").size()).isEqualTo(2);
+        assertThat(mixed.at("/departmentQueues/1/number").asInt()).isEqualTo(1);
+        assertThat(savedQueueOrder(token, "queue-three", pedicure).at("/departmentQueues/0/number").asInt()).isEqualTo(3);
+        assertThat(savedQueueOrder(token, "queue-two", pedicure, pedicure, dye).path("departmentQueues"))
+                .isEqualTo(mixed.path("departmentQueues"));
+        assertThat(count("invoices")).isEqualTo(3);
+
+        cancel(token, first.path("invoiceId").asLong(), "Queue cancellation check").andExpect(status().isOk());
+        assertThat(savedQueueOrder(token, "queue-four", pedicure).at("/departmentQueues/0/number").asInt()).isEqualTo(4);
+        jdbcTemplate.update("UPDATE catalog_categories SET name_arabic = 'New category name' WHERE id = ?",
+                mixed.at("/departmentQueues/0/categoryId").asLong());
+        JsonNode reprint = readJson(mockMvc.perform(get("/api/v1/invoices/{id}", mixed.path("invoiceId").asLong())
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))).andExpect(status().isOk()).andReturn());
+        assertThat(reprint.path("departmentQueues")).isEqualTo(mixed.path("departmentQueues"));
+        assertThat(reprint.path("finalTotal").decimalValue()).isEqualByComparingTo("350.00");
+    }
+
+    @Test
+    void concurrentOrdersCannotShareADepartmentNumber() throws Exception {
+        String token = createUserAndLogin("queue-concurrent", Role.OWNER);
+        long item = createCatalogItem("QUEUE_CONCURRENT", "100.00", "20.00");
+        var executor = Executors.newFixedThreadPool(2);
+        var start = new CountDownLatch(1);
+        try {
+            var first = executor.submit(() -> { start.await(); return savedQueueOrder(token, "concurrent-a", item); });
+            var second = executor.submit(() -> { start.await(); return savedQueueOrder(token, "concurrent-b", item); });
+            start.countDown();
+            assertThat(List.of(first.get(30, TimeUnit.SECONDS).at("/departmentQueues/0/number").asInt(),
+                    second.get(30, TimeUnit.SECONDS).at("/departmentQueues/0/number").asInt()))
+                    .containsExactlyInAnyOrder(1, 2);
+            assertThat(count("invoice_department_queues")).isEqualTo(2);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void queueAssignmentRollsBackWithTheSaveTransaction() throws Exception {
+        String token = createUserAndLogin("queue-rollback", Role.OWNER);
+        long item = createCatalogItem("QUEUE_ROLLBACK", "100.00", "20.00");
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(transaction -> {
+            try {
+                savedQueueOrder(token, "rolled-back-queue", item);
+            } catch (Exception error) {
+                throw new AssertionError(error);
+            }
+            throw new BusinessRuleException("Simulated failure after queue allocation");
+        })).isInstanceOf(BusinessRuleException.class);
+        assertThat(count("invoice_department_queues")).isZero();
+        assertThat(count("invoices")).isZero();
+        assertThat(count("invoice_items")).isZero();
+        assertThat(count("invoice_payments")).isZero();
+        assertThat(countAudit("INVOICE_COMPLETED")).isZero();
+        assertThat(savedQueueOrder(token, "after-rollback", item).at("/departmentQueues/0/number").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void queueResetsEachCairoDayWithoutRewritingOlderNumbers() throws Exception {
+        String token = createUserAndLogin("queue-next-day", Role.OWNER);
+        long item = createCatalogItem("QUEUE_DAY", "100.00", "20.00");
+        JsonNode previous = savedQueueOrder(token, "yesterday-queue", item);
+        LocalDate yesterday = BUSINESS_DATE.minusDays(1);
+        // Disposable test fixture only: simulate an order saved on the preceding local day.
+        jdbcTemplate.update("UPDATE invoices SET completed_at = ? WHERE id = ?", yesterday.atTime(23, 59), previous.path("invoiceId").asLong());
+        jdbcTemplate.update("UPDATE invoice_department_queues SET queue_date = ? WHERE invoice_id = ?", yesterday, previous.path("invoiceId").asLong());
+        assertThat(savedQueueOrder(token, "today-queue", item).at("/departmentQueues/0/number").asInt()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT queue_number FROM invoice_department_queues WHERE invoice_id = ?",
+                Long.class, previous.path("invoiceId").asLong())).isEqualTo(1L);
+    }
+
+    @Test
+    void legacyOrdersStayUnassignedButCountTowardsTodaysQueue() throws Exception {
+        String token = createUserAndLogin("queue-legacy", Role.OWNER);
+        long item = createCatalogItem("QUEUE_LEGACY", "100.00", "20.00");
+        JsonNode legacy = savedQueueOrder(token, "legacy-order", item);
+        jdbcTemplate.update("DELETE FROM invoice_department_queues WHERE invoice_id = ?", legacy.path("invoiceId").asLong());
+        mockMvc.perform(get("/api/v1/invoices/{id}", legacy.path("invoiceId").asLong())
+                .header(HttpHeaders.AUTHORIZATION, bearer(token)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.departmentQueues").doesNotExist());
+        assertThat(savedQueueOrder(token, "after-legacy", item).at("/departmentQueues/0/number").asInt()).isEqualTo(2);
+        assertThat(count("invoice_department_queues")).isEqualTo(1);
+    }
+
+    @Test
+    void optionalStockAllowsOversellingAndRestoresTheOriginalPoolOnlyOnce() throws Exception {
+        String owner = createUserAndLogin("catalog-stock-owner", Role.OWNER);
+        String staff = createUserAndLogin("catalog-stock-staff", Role.RECEPTIONIST,
+                Set.of(SystemPermission.ADD_ORDERS, SystemPermission.SERVICES_AND_PRICES));
+        long item = createCatalogItem("NAILS", "10", "1");
+        long group = jdbcTemplate.queryForObject("SELECT category_id FROM catalog_items WHERE id=?", Long.class, item);
+        catalogSale(staff, item, "3", "untracked").andExpect(jsonPath("$.stockWarnings").isEmpty());
+        assertThat(count("catalog_stock_sales")).isZero();
+        mockMvc.perform(put("/api/v1/catalog/items/{id}", item).header(HttpHeaders.AUTHORIZATION, bearer(staff))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(
+                                Map.of("nameArabic","Nails","nameEnglish","Nails","categoryId",group,"stock",Map.of("trackStock",true,"stockQty",100)))))
+                .andExpect(status().isForbidden());
+        String groupStock = objectMapper.writeValueAsString(Map.of("nameArabic", "أظافر", "nameEnglish", "Nails",
+                "stock", Map.of("trackStock", true, "stockQty", "1.5")));
+        mockMvc.perform(put("/api/v1/catalog/categories/{id}", group).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(groupStock).header(HttpHeaders.AUTHORIZATION, bearer(staff))).andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/catalog/categories/{id}", group).with(csrf()).contentType(MediaType.APPLICATION_JSON)
+                        .content(groupStock).header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(status().isOk());
+        mockMvc.perform(put("/api/v1/catalog/items/{id}", item).header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .with(csrf()).contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(
+                                Map.of("nameArabic","رسم","nameEnglish","Nails","categoryId",group,
+                                        "stock",Map.of("trackStock",true,"stockQty",10,"lowStockLevel",8)))))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/catalog/items/{id}", item).header(HttpHeaders.AUTHORIZATION, bearer(staff)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.stock").doesNotExist())
+                .andExpect(jsonPath("$.stockBadge").isNotEmpty());
+        JsonNode sale = readJson(catalogSale(staff, item, "3", "tracked")
+                .andExpect(jsonPath("$.stockWarnings[0]").isNotEmpty()).andReturn());
+        catalogSale(staff, item, "3", "tracked");
+        assertThat(itemStock(item)).isEqualByComparingTo("7");
+        assertThat(jdbcTemplate.queryForObject("SELECT stock_qty FROM catalog_categories WHERE id=?", BigDecimal.class, group))
+                .isEqualByComparingTo("1.5");
+        jdbcTemplate.update("UPDATE catalog_items SET track_stock=FALSE WHERE id=?", item);
+        long invoice = sale.path("invoiceId").longValue();
+        cancel(owner, invoice, "تراجع").andExpect(status().isOk());
+        cancel(owner, invoice, "تكرار").andExpect(status().isConflict());
+        assertThat(itemStock(item)).isEqualByComparingTo("10");
+        catalogSale(staff, item, "2", "shared").andExpect(jsonPath("$.stockWarnings[0]").isNotEmpty());
+        assertThat(jdbcTemplate.queryForObject("SELECT stock_qty FROM catalog_categories WHERE id=?", BigDecimal.class, group))
+                .isEqualByComparingTo("-0.5");
+        assertThat(itemStock(item)).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void refundsOnlyRestoreExplicitlyReturnedCatalogQuantities() throws Exception {
+        String owner = createUserAndLogin("catalog-returns-owner", Role.OWNER);
+        long item = createCatalogItem("GEL", "30", "2");
+        jdbcTemplate.update("UPDATE catalog_items SET track_stock=TRUE, stock_qty=1 WHERE id=?", item);
+        long invoice = readJson(catalogSale(owner, item, "2", "oversold").andExpect(jsonPath("$.stockWarnings[0]").isNotEmpty())
+                .andReturn()).path("invoiceId").longValue();
+        assertThat(itemStock(item)).isEqualByComparingTo("-1");
+        refund(owner, invoice, "1.00", "خصم مالي فقط").andExpect(status().isCreated());
+        assertThat(itemStock(item)).isEqualByComparingTo("-1");
+        long line = jdbcTemplate.queryForObject("SELECT id FROM invoice_items WHERE invoice_id=?", Long.class, invoice);
+        var returned = post("/api/v1/invoices/{id}/refunds", invoice).with(csrf())
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("businessDate", BUSINESS_DATE, "amount", "2.00",
+                        "reason", "مرتجع فعلي", "payments", List.of(payment("CASH", "2", null)),
+                        "stockReturns", List.of(Map.of("invoiceItemId", line, "quantity","1.5")))));
+        mockMvc.perform(returned).andExpect(status().isCreated());
+        assertThat(itemStock(item)).isEqualByComparingTo("0.5");
+        mockMvc.perform(returned).andExpect(status().isConflict());
+        assertThat(itemStock(item)).isEqualByComparingTo("0.5");
+    }
+
+    @Test
+    void closingSavesSoldHairGramsPerVersionAndLeavesLegacySnapshotsUnknown() throws Exception {
+        String owner = createUserAndLogin("closing-grams-owner", Role.OWNER);
+        long hair = createHairCatalogItem("CLOSING_HAIR", "3", "1");
+        long config = createHairConfiguration(hair, "3", "1", "0");
+        initializeHairStock(owner, hair, "100", "initial").andExpect(status().isCreated());
+        var lines = List.of(new QuickOrderLineRequest(hair, BigDecimal.ONE, null, config, new BigDecimal("20")));
+        var pay = List.of(new QuickOrderPaymentRequest(paymentMethodId("CASH"), null, null));
+        quickOrder(owner, quickOrderRequest(lines, pay, "first-hair")).andExpect(status().isCreated());
+        long cancelled = readJson(quickOrder(owner, quickOrderRequest(lines, pay, "cancelled-hair"))
+                .andExpect(status().isCreated()).andReturn()).path("invoiceId").longValue();
+        cancel(owner, cancelled, "إلغاء").andExpect(status().isOk());
+        catalogSale(owner, createCatalogItem("ORDINARY", "5", "1"), "3", "ordinary");
+        var close = post("/api/v1/daily-closings/{date}/close", BUSINESS_DATE).with(csrf())
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"actualCash\":75}");
+        mockMvc.perform(close).andExpect(status().isOk()).andExpect(jsonPath("$.hairSoldGrams").value(20));
+        var stored = get("/api/v1/daily-closings/{date}", BUSINESS_DATE).header(HttpHeaders.AUTHORIZATION, bearer(owner));
+        mockMvc.perform(stored).andExpect(status().isOk()).andExpect(jsonPath("$.hairSoldGrams").value(20));
+        mockMvc.perform(post("/api/v1/daily-closings/{date}/reopen", BUSINESS_DATE).with(csrf())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"new sale\"}")).andExpect(status().isOk());
+        quickOrder(owner, quickOrderRequest(lines, pay, "second-hair")).andExpect(status().isCreated());
+        mockMvc.perform(stored).andExpect(jsonPath("$.hairSoldGrams").value(20));
+        mockMvc.perform(close).andExpect(status().isOk()).andExpect(jsonPath("$.hairSoldGrams").value(40));
+        mockMvc.perform(get("/api/v1/daily-closings/{date}/versions", BUSINESS_DATE).header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(jsonPath("$[0].hairSoldGrams").value(40)).andExpect(jsonPath("$[1].hairSoldGrams").value(20));
+        jdbcTemplate.update("UPDATE daily_closings SET hair_sold_grams=NULL WHERE closing_version=2");
+        mockMvc.perform(stored).andExpect(status().isOk()).andExpect(jsonPath("$.hairSoldGrams").doesNotExist());
+    }
+
+    @Test
+    void weighedStockLineHasOneServiceQuantityAndIndependentGramsAndPrice() throws Exception {
+        String owner = createUserAndLogin("weighed-owner", Role.OWNER);
+        long item = createHairCatalogItem("WEIGHED", "0", "0");
+        long cfg = createHairConfiguration(item, "0", "0", "0");
+        jdbcTemplate.update("UPDATE hair_configurations SET stock_type='manual' WHERE id=?", cfg);
+        initializeHairStock(owner, item, "1000", "initial").andExpect(status().isCreated());
+        var pay = List.of(new QuickOrderPaymentRequest(paymentMethodId("CASH"), null, null));
+        var line = new QuickOrderLineRequest(item, BigDecimal.ONE, null, cfg, new BigDecimal("120"), new BigDecimal("600.00"));
+        long invoice = readJson(quickOrder(owner, quickOrderRequest(List.of(line), pay, "weighed"))
+                .andExpect(status().isCreated()).andReturn()).path("invoiceId").asLong();
+        assertThat(jdbcTemplate.queryForObject("SELECT final_total FROM invoices WHERE id=?", BigDecimal.class, invoice)).isEqualByComparingTo("600");
+        assertThat(jdbcTemplate.queryForObject("SELECT quantity FROM invoice_items WHERE invoice_id=?", BigDecimal.class, invoice)).isEqualByComparingTo("1");
+        assertThat(jdbcTemplate.queryForObject("SELECT available_grams FROM hair_product_stocks WHERE hair_item_id=?", BigDecimal.class, item)).isEqualByComparingTo("880");
+        var over = new QuickOrderLineRequest(item, BigDecimal.ONE, null, cfg, new BigDecimal("900"), BigDecimal.TEN);
+        quickOrder(owner, quickOrderRequest(List.of(over), pay, "oversold-hair")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("880")));
+        cancel(owner, invoice, "إلغاء").andExpect(status().isOk());
+        assertThat(jdbcTemplate.queryForObject("SELECT available_grams FROM hair_product_stocks WHERE hair_item_id=?", BigDecimal.class, item)).isEqualByComparingTo("1000");
+    }
+
+    @Autowired DailyInvoiceNumbers dailyInvoiceNumbers;
+    @Autowired InvoiceRepository numberedInvoices;
+
+    @Test
+    void numberingContinuesOverMidnightAndRestartsAtSevenWithoutBurningRolledBackNumbers() {
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var cairo = java.time.ZoneId.of("Africa/Cairo");
+        var before = java.time.Clock.fixed(java.time.LocalDate.of(2040, 2, 1).atTime(23, 50).atZone(cairo).toInstant(), cairo);
+        var overnight = java.time.Clock.offset(before, java.time.Duration.ofMinutes(100));
+        var after = java.time.Clock.offset(before, java.time.Duration.ofMinutes(431)); // 07:01
+        var rolledBack = tx.execute(status -> {
+            int n = numberedAt(after);
+            status.setRollbackOnly();
+            return n;
+        });
+        assertThat(rolledBack).isEqualTo(1);
+        Integer first = tx.execute(status -> numberedAt(before));
+        Integer second = tx.execute(status -> numberedAt(overnight));
+        Integer nextDay = tx.execute(status -> numberedAt(after));
+        assertThat(first).isEqualTo(1);
+        assertThat(second).isEqualTo(2);
+        assertThat(nextDay).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForList("SELECT daily_no FROM invoices WHERE numbering_date=? ORDER BY daily_no",
+                Integer.class, LocalDate.of(2040, 2, 1))).containsExactly(1, 2);
+    }
+
+    @Test
+    void repeatedCairoWallTimeDuringDstOverlapGetsDistinctSavedNumbers() {
+        var cairo = java.time.ZoneId.of("Africa/Cairo");
+        var transition = cairo.getRules().previousTransition(java.time.Instant.parse("2026-11-15T00:00:00Z"));
+        assertThat(transition.isOverlap()).isTrue();
+        var late = java.time.Clock.fixed(transition.getInstant().plusSeconds(600), cairo);
+        var early = java.time.Clock.offset(late, transition.getDuration());
+        assertThat(java.time.LocalDateTime.now(early)).isEqualTo(java.time.LocalDateTime.now(late));
+        var tx = new TransactionTemplate(transactionManager);
+        Integer a = tx.execute(status -> numberedAt(early));
+        Integer b = tx.execute(status -> numberedAt(late));
+        assertThat(b).isEqualTo(a + 1);
+    }
+
+    private int numberedAt(java.time.Clock time) {
+        var invoice = new Invoice(java.util.UUID.randomUUID().toString(), new com.omar.beautycenter.common.config.BusinessDay(time, "07:00").today(), null, null, null);
+        invoice.complete("fixture", java.time.LocalDateTime.now(time));
+        dailyInvoiceNumbers.assign(invoice);
+        numberedInvoices.saveAndFlush(invoice);
+        return invoice.getDailyNo();
+    }
+
+    private BigDecimal itemStock(long item) {
+        return jdbcTemplate.queryForObject("SELECT stock_qty FROM catalog_items WHERE id=?", BigDecimal.class, item);
+    }
+
+    private ResultActions catalogSale(String token, long item, String quantity, String key) throws Exception {
+        return quickOrder(token, quickOrderRequest(
+                List.of(new QuickOrderLineRequest(item, new BigDecimal(quantity), null, null, null)),
+                List.of(new QuickOrderPaymentRequest(paymentMethodId("CASH"), null, null)), key))
+                .andExpect(status().isCreated());
+    }
+
+    private JsonNode savedQueueOrder(String token, String requestId, Long... itemIds) throws Exception {
+        return readJson(quickOrder(token, quickOrderRequest(
+                java.util.Arrays.stream(itemIds).map(id -> new QuickOrderLineRequest(id, BigDecimal.ONE, null, null, null)).toList(),
+                List.of(new QuickOrderPaymentRequest(paymentMethodId("CASH"), null, null)), requestId))
+                .andExpect(status().isCreated()).andReturn());
     }
 
     private long createDraft(String token) throws Exception {
@@ -1195,6 +1587,11 @@ class InvoiceIntegrationTest {
 
     @TestConfiguration
     static class ClosedDateTestConfiguration {
+        @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
+        java.time.Clock fixedClock() {
+            var zone = java.time.ZoneId.of("Africa/Cairo");
+            return java.time.Clock.fixed(BUSINESS_DATE.atTime(12, 0).atZone(zone).toInstant(), zone);
+        }
 
         @Bean
         @Primary

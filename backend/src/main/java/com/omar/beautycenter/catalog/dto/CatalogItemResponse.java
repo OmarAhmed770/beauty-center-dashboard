@@ -22,9 +22,15 @@ public record CatalogItemResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String createdBy,
-        String updatedBy) {
+        String updatedBy,
+        com.omar.beautycenter.catalog.CatalogStockFields.Settings stock,
+        String stockBadge) {
 
-    public static CatalogItemResponse from(CatalogItem item, boolean includeCost) {
+    public static CatalogItemResponse from(CatalogItem item, boolean includeCost, BigDecimal hairGrams) {
+        boolean hair = item.getItemType() == CatalogItemType.HAIR_PRODUCT;
+        String badge = hair ? (hairGrams == null ? null : hairGrams.signum() <= 0 ? "نفد" :
+                "المخزون: " + hairGrams.stripTrailingZeros().toPlainString() + " جرام")
+                : (item.getStock().isTracked() ? item.getStock() : item.getCategory().getStock()).badge();
         return new CatalogItemResponse(
                 item.getId(),
                 item.getCode(),
@@ -42,6 +48,6 @@ public record CatalogItemResponse(
                 item.getCreatedAt(),
                 item.getUpdatedAt(),
                 item.getCreatedBy(),
-                item.getUpdatedBy());
+                item.getUpdatedBy(), hair ? null : item.getStock().settings(), badge);
     }
 }

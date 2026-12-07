@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,7 +50,7 @@ class UserPermissionMigrationTest {
             assertThat(roleOf(connection, ownerId)).isEqualTo("OWNER");
             assertThat(roleOf(connection, adminId)).isEqualTo("RECEPTIONIST");
             assertThat(roleOf(connection, receptionistId)).isEqualTo("RECEPTIONIST");
-            assertThat(countPermissions(connection, adminId)).isEqualTo(SystemPermission.values().length);
+            assertThat(countPermissions(connection, adminId)).isEqualTo(10 /* legacy V16 grants, before debt management */);
             assertThat(hasPermission(connection, receptionistId, SystemPermission.ADD_ORDERS.name())).isTrue();
             assertThat(countUsers(connection)).isEqualTo(3);
         }

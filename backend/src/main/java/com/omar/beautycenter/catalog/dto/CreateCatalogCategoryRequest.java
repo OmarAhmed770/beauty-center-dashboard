@@ -17,5 +17,9 @@ public record CreateCatalogCategoryRequest(
         Boolean active,
 
         @Size(max = 1000, message = "Description must not exceed 1000 characters.")
-        String description) {
+        String description,
+        @jakarta.validation.Valid CatalogStockInput stock) {
+    public CreateCatalogCategoryRequest(String nameArabic, String nameEnglish, Boolean active, String description) {
+        this(nameArabic, nameEnglish, active, description, null);
+    }
 }

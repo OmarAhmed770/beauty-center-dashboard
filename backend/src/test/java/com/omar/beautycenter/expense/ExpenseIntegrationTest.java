@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.expense;
 
 import static org.mockito.Mockito.doThrow;
@@ -53,7 +52,6 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 class ExpenseIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
 
     @Autowired

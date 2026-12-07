@@ -43,8 +43,8 @@ class FinancialDataQueryStore {
                        COALESCE(SUM(CASE WHEN transaction_type = 'COMMISSION' THEN amount ELSE 0 END), 0),
                        COALESCE(SUM(CASE WHEN transaction_type = 'ADVANCE' THEN amount ELSE 0 END), 0),
                        COALESCE(SUM(CASE WHEN transaction_type = 'PAYMENT' THEN amount ELSE 0 END), 0),
-                       COALESCE(SUM(CASE WHEN payment_method_type = 'CASH'
-                            AND transaction_type IN ('DAILY_WAGE', 'ADVANCE', 'BONUS', 'COMMISSION', 'PAYMENT')
+                       COALESCE(SUM(CASE WHEN transaction_type IN ('BONUS', 'COMMISSION')
+                            OR (payment_method_type = 'CASH' AND transaction_type IN ('DAILY_WAGE', 'ADVANCE', 'PAYMENT'))
                             THEN amount ELSE 0 END), 0)
                 FROM employee_transactions
                 WHERE status = 'ACTIVE' AND business_date BETWEEN ? AND ?
@@ -61,7 +61,10 @@ class FinancialDataQueryStore {
                 invoices.count(),
                 scalar("SELECT COALESCE(SUM(amount), 0) FROM expenses "
                         + "WHERE status = 'ACTIVE' AND business_date BETWEEN ? AND ?", fromDate, toDate),
-                employees.dailyWages(), employees.bonuses(), employees.commissions(),
+                employees.dailyWages().subtract(scalar("""
+                        SELECT COALESCE(SUM(t.amount),0) FROM employee_transactions t JOIN salary_payments p ON p.id=t.applied_salary_id
+                        WHERE p.pay_type='DAILY' AND p.paid_date BETWEEN ? AND ?
+                        """, fromDate, toDate)), employees.bonuses(), employees.commissions(),
                 employees.advances(), employees.payments(),
                 scalar("""
                         SELECT COALESCE(SUM(item.quantity * item.unit_cost_snapshot), 0)
@@ -95,7 +98,10 @@ class FinancialDataQueryStore {
                             THEN amount ELSE -amount END), 0)
                         FROM cash_adjustments
                         WHERE status = 'ACTIVE' AND business_date BETWEEN ? AND ?
-                        """, fromDate, toDate));
+                        """, fromDate, toDate),
+                scalar("SELECT COALESCE(SUM(amount), 0) FROM employee_transactions "
+                        + "WHERE status = 'ACTIVE' AND transaction_type = 'SALARY' AND business_date BETWEEN ? AND ?", fromDate, toDate),
+                scalar("SELECT COALESCE(SUM(amount), 0) FROM salary_payments WHERE paid_date BETWEEN ? AND ?", fromDate, toDate));
     }
 
     List<PaymentMethodFinancialTotalResponse> paymentTotals(LocalDate fromDate, LocalDate toDate) {

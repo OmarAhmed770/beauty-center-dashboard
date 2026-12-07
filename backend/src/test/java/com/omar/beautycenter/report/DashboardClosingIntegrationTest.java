@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.report;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,9 +39,17 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 class DashboardClosingIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
-    private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 7, 20);
+    private static final LocalDate BUSINESS_DATE = LocalDate.of(2042, 7, 20);
+
+    @org.springframework.boot.test.context.TestConfiguration
+    static class ClockConfig {
+        @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
+        java.time.Clock fixedClock() {
+            var zone = java.time.ZoneId.of("Africa/Cairo");
+            return java.time.Clock.fixed(BUSINESS_DATE.atTime(12, 0).atZone(zone).toInstant(), zone);
+        }
+    }
 
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
@@ -116,10 +123,10 @@ class DashboardClosingIntegrationTest {
                 .andExpect(jsonPath("$.netProfit").value(445.00))
                 .andExpect(jsonPath("$.cashPaymentsReceived").value(400.00))
                 .andExpect(jsonPath("$.cashExpenses").value(30.00))
-                .andExpect(jsonPath("$.cashEmployeePayments").value(25.00))
+                .andExpect(jsonPath("$.cashEmployeePayments").value(30.00))
                 .andExpect(jsonPath("$.cashRefunds").value(40.00))
                 .andExpect(jsonPath("$.cashAdjustments").value(25.00))
-                .andExpect(jsonPath("$.expectedCashBalance").value(330.00))
+                .andExpect(jsonPath("$.expectedCashBalance").value(325.00))
                 .andExpect(jsonPath("$.paymentTotalsByMethod.length()").value(2))
                 .andExpect(jsonPath("$.expenseTotalsByCategory[0].amount").value(100.00))
                 .andExpect(jsonPath("$.topServicesAndProducts[0].itemCode").value("PHASE6_PRODUCT"))
@@ -143,9 +150,12 @@ class DashboardClosingIntegrationTest {
                                 new BigDecimal("350.00"), "Register counted"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
-                .andExpect(jsonPath("$.expectedCash").value(330.00))
+                .andExpect(jsonPath("$.expectedCash").value(325.00))
+                .andExpect(jsonPath("$.paidBonuses").value(15.00))
+                .andExpect(jsonPath("$.bonusBreakdown[0].amount").value(15.00))
+                .andExpect(jsonPath("$.netAfterSalaries").value(685.00))
                 .andExpect(jsonPath("$.actualCash").value(350.00))
-                .andExpect(jsonPath("$.cashDifference").value(20.00))
+                .andExpect(jsonPath("$.cashDifference").value(25.00))
                 .andExpect(jsonPath("$.paymentMethodBreakdown.length()").value(2));
 
         mockMvc.perform(post("/api/v1/expenses")
@@ -193,7 +203,7 @@ class DashboardClosingIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REOPENED"))
                 .andExpect(jsonPath("$.closingVersion").value(1))
-                .andExpect(jsonPath("$.expectedCash").value(330.00));
+                .andExpect(jsonPath("$.expectedCash").value(325.00));
 
         mockMvc.perform(post("/api/v1/invoices/simple-orders")
                         .with(csrf())
@@ -222,7 +232,7 @@ class DashboardClosingIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"))
                 .andExpect(jsonPath("$.closingVersion").value(2))
-                .andExpect(jsonPath("$.expectedCash").value(360.00));
+                .andExpect(jsonPath("$.expectedCash").value(355.00));
 
         mockMvc.perform(post("/api/v1/daily-closings/{date}/close", BUSINESS_DATE)
                         .with(csrf())
@@ -236,18 +246,18 @@ class DashboardClosingIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer(ownerToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.closingVersion").value(2))
-                .andExpect(jsonPath("$.expectedCash").value(360.00))
-                .andExpect(jsonPath("$.cashDifference").value(20.00));
+                .andExpect(jsonPath("$.expectedCash").value(355.00))
+                .andExpect(jsonPath("$.cashDifference").value(25.00));
 
         mockMvc.perform(get("/api/v1/daily-closings/{date}/versions", BUSINESS_DATE)
                         .header(HttpHeaders.AUTHORIZATION, bearer(ownerToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].closingVersion").value(2))
-                .andExpect(jsonPath("$[0].expectedCash").value(360.00))
+                .andExpect(jsonPath("$[0].expectedCash").value(355.00))
                 .andExpect(jsonPath("$[1].closingVersion").value(1))
                 .andExpect(jsonPath("$[1].status").value("REOPENED"))
-                .andExpect(jsonPath("$[1].expectedCash").value(330.00));
+                .andExpect(jsonPath("$[1].expectedCash").value(325.00));
 
         mockMvc.perform(get("/api/v1/audit-logs")
                         .param("action", "DAILY_CLOSING_COMPLETED")
@@ -256,6 +266,29 @@ class DashboardClosingIntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(2));
         assertThat(countAudit("LOGIN_SUCCESS")).isGreaterThanOrEqualTo(3);
         assertThat(countAudit("DAILY_CLOSING_REOPENED")).isEqualTo(1);
+    }
+
+    @Test
+    void monthlyClosingEqualsDailyPreviewsAndRejectsCashiers() throws Exception {
+        var token=createUserAndLogin("month-owner",Role.OWNER);
+        var staff=createUserAndLogin("month-cashier",Role.RECEPTIONIST);
+        createFinancialFixture();
+        jdbcTemplate.update("update expenses set business_date=?", BUSINESS_DATE.minusDays(1));
+        jdbcTemplate.update("update invoice_refunds set business_date=?", BUSINESS_DATE.minusDays(2));
+        var monthRequest="/api/v1/closings/monthly?month=2042-07";
+        mockMvc.perform(get(monthRequest).header(HttpHeaders.AUTHORIZATION,bearer(staff))).andExpect(status().isForbidden());
+        var month=objectMapper.readTree(mockMvc.perform(get(monthRequest).header(HttpHeaders.AUTHORIZATION,bearer(token)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()).path("summary");
+        var days=new java.util.ArrayList<com.fasterxml.jackson.databind.JsonNode>();
+        for(int offset=0;offset<3;offset++){
+            var result=mockMvc.perform(get("/api/v1/daily-closings/"+BUSINESS_DATE.minusDays(offset)+"/preview")
+                    .header(HttpHeaders.AUTHORIZATION,bearer(token))).andExpect(status().isOk()).andReturn();
+            days.add(objectMapper.readTree(result.getResponse().getContentAsByteArray()).path("liveFinancials"));
+        }
+        for(var field:java.util.List.of("netSales","expenses","paidBonuses","salariesPaid","netAfterSalaries","completedInvoiceCount")){
+            var sum=days.stream().map(d->d.get(field).decimalValue()).reduce(BigDecimal.ZERO,BigDecimal::add);
+            org.assertj.core.api.Assertions.assertThat(month.get(field).decimalValue()).isEqualByComparingTo(sum);
+        }
     }
 
     private Fixture createFinancialFixture() {

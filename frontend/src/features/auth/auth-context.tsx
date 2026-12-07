@@ -1,3 +1,4 @@
+import { demoMode } from "@/lib/demo-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
@@ -32,6 +33,13 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 export const currentUserQueryKey = ["auth", "current-user"] as const;
 
+const viewer: UserResponse = {
+  id: -1, username: "DEMO_VIEWER", displayName: "زائر", phone: null, employeeId: null, employeeName: null,
+  active: true, registrationStatus: "APPROVED", roles: ["OWNER"],
+  permissions: ["DASHBOARD", "ADD_ORDERS", "EXPENSES", "SERVICES_AND_PRICES", "EMPLOYEES", "DAILY_CLOSING", "REPORTS", "INVOICES_AND_RETURNS", "MANAGE_DEBTS"],
+  createdAt: "", updatedAt: "", createdBy: null, updatedBy: null,
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(readAccessToken);
@@ -40,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const currentUserQuery = useQuery({
     queryKey: currentUserQueryKey,
     queryFn: requestCurrentUser,
-    enabled: Boolean(token),
+    enabled: !demoMode && Boolean(token),
     retry: false,
     staleTime: 60_000,
     refetchInterval: 30_000,
@@ -75,7 +83,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [queryClient],
   );
 
-  const user = currentUserQuery.data ?? loginUser;
+  const user = demoMode ? viewer : currentUserQuery.data ?? loginUser;
   const serverStatus: ServerStatus = !window.navigator.onLine
     ? "offline"
     : currentUserQuery.fetchStatus === "fetching"

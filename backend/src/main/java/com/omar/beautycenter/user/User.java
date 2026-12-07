@@ -72,6 +72,9 @@ public class User extends BaseAuditEntity {
     @Column(name = "permission", nullable = false, length = 50)
     private Set<SystemPermission> permissions = EnumSet.noneOf(SystemPermission.class);
 
+    @Column(name = "manage_debts", nullable = false)
+    private boolean manageDebts;
+
     protected User() {
     }
 
@@ -131,7 +134,10 @@ public class User extends BaseAuditEntity {
     }
 
     public Set<SystemPermission> getPermissions() {
-        return Collections.unmodifiableSet(permissions);
+        var grants = EnumSet.noneOf(SystemPermission.class);
+        grants.addAll(permissions);
+        if (manageDebts) grants.add(SystemPermission.MANAGE_DEBTS);
+        return Collections.unmodifiableSet(grants);
     }
 
     public void activate() {
@@ -186,6 +192,7 @@ public class User extends BaseAuditEntity {
         if (roles.contains(Role.ADMIN)) {
             this.roles.add(Role.RECEPTIONIST);
             this.permissions.addAll(EnumSet.allOf(SystemPermission.class));
+            this.permissions.remove(SystemPermission.MANAGE_DEBTS);
         }
         roles.stream()
                 .filter(role -> role != Role.ADMIN)
@@ -196,13 +203,16 @@ public class User extends BaseAuditEntity {
     }
 
     public void setPermissions(Set<SystemPermission> permissions) {
+        manageDebts = permissions != null && permissions.contains(SystemPermission.MANAGE_DEBTS);
         this.permissions.clear();
         if (permissions != null) {
             this.permissions.addAll(permissions);
+            this.permissions.remove(SystemPermission.MANAGE_DEBTS);
         }
     }
 
     public void markPendingRegistration(String phone) {
+        manageDebts = false;
         this.phone = phone;
         this.registrationStatus = RegistrationStatus.PENDING;
         this.active = false;

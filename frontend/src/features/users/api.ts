@@ -63,3 +63,17 @@ export async function rejectRegistration(userId: number): Promise<UserResponse> 
   const { data } = await apiClient.patch<UserResponse>(`/api/v1/users/${userId}/registration/reject`);
   return data;
 }
+export const permissionLabels: Array<{ value: SystemPermission; label: string }> = [
+  { value: "DASHBOARD", label: "الرئيسية" },
+  { value: "ADD_ORDERS", label: "إضافة أوردرات" },
+  { value: "EXPENSES", label: "المصروفات" },
+  { value: "SERVICES_AND_PRICES", label: "الخدمات والأسعار" },
+  { value: "EMPLOYEES", label: "الموظفون" },
+  { value: "DAILY_CLOSING", label: "قفل اليوم" },
+  { value: "REPORTS", label: "التقارير" },
+  { value: "INVOICES_AND_RETURNS", label: "الفواتير والمرتجعات" },
+  { value: "MANAGE_DEBTS", label: "المديونيات" },
+  { value: "SETTINGS", label: "الإعدادات" },
+  { value: "BACKUP_MANAGEMENT", label: "النسخ الاحتياطي" },
+];
+

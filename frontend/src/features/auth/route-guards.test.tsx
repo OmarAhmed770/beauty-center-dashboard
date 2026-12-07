@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PermissionRoute, ProtectedRoute } from "@/features/auth/route-guards";
+import { PermissionRoute, ProtectedRoute, RoleRoute } from "@/features/auth/route-guards";
 import { navigationItems } from "@/app/navigation";
 
 const { authState } = vi.hoisted(() => ({
@@ -106,5 +106,15 @@ describe("route guards", () => {
     );
     expect(navigationItems.find((item) => item.path === "/orders/new")?.permission).toBe("ADD_ORDERS");
     expect(screen.getByText("إضافة أوردر")).toBeInTheDocument();
+  });
+
+  it.each([false, true])("keeps payroll owner-only even with employee permissions (owner=%s)", (owner) => {
+    authState.hasPermission.mockReturnValue(true);
+    authState.hasAnyRole.mockReturnValue(owner);
+    render(<MemoryRouter initialEntries={["/payroll"]}><Routes>
+      <Route path="/forbidden" element={<p>غير مصرح</p>} />
+      <Route element={<RoleRoute allowedRoles={["OWNER"]} />}><Route path="/payroll" element={<p>المرتبات</p>} /></Route>
+    </Routes></MemoryRouter>);
+    expect(screen.getByText(owner ? "المرتبات" : "غير مصرح")).toBeInTheDocument();
   });
 });

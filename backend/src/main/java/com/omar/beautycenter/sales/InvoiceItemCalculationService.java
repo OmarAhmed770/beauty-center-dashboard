@@ -61,6 +61,9 @@ public class InvoiceItemCalculationService {
 
     InvoiceItemSnapshot calculate(UpsertInvoiceItemRequest request, LocalDate businessDate) {
         CatalogItem item = catalogItemService.getActiveEntityById(request.catalogItemId());
+        if (item.getItemType() == CatalogItemType.HAIR_PRODUCT && hairConfigurationService.isStockLine(item.getId())) {
+            throw new BusinessRuleException("أدخل الجرامات وحساب العميل من شاشة إضافة أوردر.");
+        }
         BigDecimal quantity = positiveQuantity(request.quantity());
         HairConfiguration hairConfiguration = null;
         BigDecimal unitSellingPrice = item.getCurrentSellingPrice();
@@ -142,7 +145,7 @@ public class InvoiceItemCalculationService {
                 overrideAmount,
                 overrideReason,
                 overriddenBy,
-                overriddenAt);
+                overriddenAt, null);
     }
 
     /**
@@ -158,10 +161,26 @@ public class InvoiceItemCalculationService {
                 throw new BusinessRuleException(
                         "Hair products require an active hair configuration and grams.");
             }
+            HairConfiguration config = hairConfigurationService.getActiveEffectiveEntity(request.hairConfigurationId(), businessDate);
+            if (config.getStockType() != null) {
+                if (!config.getHairItem().getId().equals(item.getId()) || BigDecimal.ONE.compareTo(request.quantity()) != 0) {
+                    throw new BusinessRuleException("إعداد الشعر أو عدد الخدمات غير صحيح.");
+                }
+                BigDecimal grams = request.hairGrams().stripTrailingZeros();
+                if (grams.signum() <= 0 || grams.scale() > 3) throw new BusinessRuleException("أدخل جرامات صحيحة.");
+                BigDecimal amount = positiveMoney(request.customerAmount(), "حساب العميل");
+                Employee employee = request.employeeId() == null ? null : employeeService.getEntityById(request.employeeId());
+                if (employee != null && !employee.isActive()) throw new BusinessRuleException("الموظف غير نشط.");
+                String label = item.getNameArabic() + " — " + grams.toPlainString() + " جم";
+                return new InvoiceItemSnapshot(item, item.getCode(), label, label, item.getItemType(), config,
+                        MANUAL_QUANTITY, amount, ZERO, ZERO, null, ZERO, amount, amount, employee,
+                        null, null, null, null, null, grams);
+            }
         } else if (request.hairGrams() != null) {
             throw new BusinessRuleException("Hair grams may only be supplied for hair products.");
         }
 
+        if (request.customerAmount() != null) throw new BusinessRuleException("حساب العميل خاص بإعدادات الشعر الجديدة.");
         return calculate(new UpsertInvoiceItemRequest(
                 request.catalogItemId(),
                 request.hairConfigurationId(),
@@ -203,7 +222,7 @@ public class InvoiceItemCalculationService {
                 null,
                 null,
                 null,
-                null);
+                null, null);
     }
 
     void validateSnapshotForCompletion(InvoiceItem item, LocalDate businessDate) {

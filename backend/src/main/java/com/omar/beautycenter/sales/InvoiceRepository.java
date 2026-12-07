@@ -26,13 +26,17 @@ public interface InvoiceRepository extends Repository<Invoice, Long> {
             SELECT invoice
             FROM Invoice invoice
             WHERE (:status IS NULL OR invoice.status = :status)
+              AND NOT EXISTS (SELECT h.id FROM HiddenPurgedInvoice h WHERE h.id=invoice.id)
               AND (:createdBy IS NULL OR invoice.createdBy = :createdBy)
-              AND (CAST(:fromDate AS date) IS NULL OR invoice.businessDate >= :fromDate)
+              AND (((CAST(:fromDate AS date) IS NULL OR invoice.businessDate >= :fromDate)
               AND (CAST(:toDate AS date) IS NULL OR invoice.businessDate <= :toDate)
-              AND (:search IS NULL
+              AND (CAST(:search AS string) IS NULL
                    OR LOWER(invoice.invoiceNumber) LIKE :search
                    OR LOWER(COALESCE(invoice.customerName, '')) LIKE :search
-                   OR LOWER(COALESCE(invoice.customerPhone, '')) LIKE :search)
+                   OR LOWER(COALESCE(invoice.customerPhone, '')) LIKE :search))
+                  OR (CONCAT('%', CAST(invoice.dailyNo AS string), '%') = :search AND invoice.dailyNo IS NOT NULL
+                      AND (CAST(:fromDate AS date) IS NULL OR invoice.numberingDate >= :fromDate)
+                      AND (CAST(:toDate AS date) IS NULL OR invoice.numberingDate <= :toDate)))
             """)
     Page<Invoice> search(
             @Param("status") InvoiceStatus status,
