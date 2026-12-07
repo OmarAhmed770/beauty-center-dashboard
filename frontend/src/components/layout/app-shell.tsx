@@ -6,15 +6,17 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useBusinessProfile } from "@/features/business/currency-context";
 import { useLocale } from "@/features/locale/locale-context";
 import { cn } from "@/lib/utils";
-import { demoReadOnly } from "@/lib/demo-mode";
+import { demoMode, demoReadOnly, demoReadOnlyMessage } from "@/lib/demo-mode";
 import type { UserRole } from "@/types/auth";
 
 const roleLabels: Record<UserRole, { ar: string; en: string }> = {
+  ADMIN: { ar: "مدير", en: "Admin" },
   OWNER: { ar: "مالك", en: "Owner" },
   RECEPTIONIST: { ar: "موظف", en: "Staff" },
 };
 
 const hiddenRouteTitles: Array<{ path: string; title: string }> = [
+  { path: "/debts", title: "المديونيات" },
   { path: "/sales", title: "الفواتير والمرتجعات" },
   { path: "/reports", title: "التقارير" },
   { path: "/discounts", title: "الخصومات المجدولة" },
@@ -26,6 +28,17 @@ const hiddenRouteTitles: Array<{ path: string; title: string }> = [
 ];
 
 export function AppShell() {
+  const [showDemoToast, setShowDemoToast] = useState(false);
+  useEffect(() => {
+    let timer: number;
+    const notify = () => {
+      setShowDemoToast(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setShowDemoToast(false), 3000);
+    };
+    window.addEventListener("demo:write", notify);
+    return () => { clearTimeout(timer); window.removeEventListener("demo:write", notify); };
+  }, []);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const { user, logout, serverStatus } = useAuth();
@@ -36,8 +49,8 @@ export function AppShell() {
   const hiddenRouteTitle = [...hiddenRouteTitles].sort((left, right) => right.path.length - left.path.length).find((item) => location.pathname.startsWith(item.path))?.title;
   const roleLabel = user?.roles.map((role) => roleLabels[role].ar).join("، ");
   const owner = Boolean(user?.roles.includes("OWNER"));
-  const primaryItems = visiblePrimaryNavigation(user?.permissions, owner);
-  const advancedItems = visibleAdvancedNavigation(user?.permissions, owner);
+  const primaryItems = visiblePrimaryNavigation(user?.permissions, owner, user?.roles.includes("ADMIN")).filter(item => !demoMode || !["/settings", "/users"].includes(item.path));
+  const advancedItems = visibleAdvancedNavigation(user?.permissions, owner).filter(item => !demoMode || !["/settings", "/users"].includes(item.path));
   const staffOnly = !owner && primaryItems.length <= 2 && advancedItems.length === 0;
   const businessName = profile?.businessName || t("appName");
 
@@ -45,7 +58,10 @@ export function AppShell() {
     if (!sidebarOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSidebarOpen(false); };
+    document.addEventListener("keydown", closeOnEscape);
     return () => {
+      document.removeEventListener("keydown", closeOnEscape);
       document.body.style.overflow = previousOverflow;
     };
   }, [sidebarOpen]);
@@ -66,19 +82,21 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-content" dir={direction}>
-      <div className={cn("fixed inset-y-0 z-50 hidden lg:block", direction === "rtl" ? "right-0" : "left-0")}>{sidebar}</div>
 
       {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50" id="shell-drawer">
           <button className="absolute inset-0 bg-stone-950/50" aria-label="إغلاق القائمة" onClick={() => setSidebarOpen(false)} />
-          <div className={cn("absolute inset-y-0", direction === "rtl" ? "right-0" : "left-0")}>{sidebar}</div>
+          <div className={cn("absolute inset-y-0 motion-safe:transition-transform motion-safe:starting:translate-x-full", direction === "rtl" ? "right-0" : "left-0")}>{sidebar}</div>
           <button className={cn("absolute top-4 grid h-11 w-11 place-items-center rounded-full bg-white text-[#29252A] shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A83868]", direction === "rtl" ? "right-[calc(min(20rem,100vw-2.5rem)-1.25rem)]" : "left-[calc(min(20rem,100vw-2.5rem)-1.25rem)]")} aria-label="إغلاق القائمة" onClick={() => setSidebarOpen(false)}><X className="h-5 w-5" /></button>
         </div>
       )}
 
-      <div className={cn("min-h-screen bg-content", direction === "rtl" ? "lg:mr-80" : "lg:ml-80")}>
+      <div className="min-h-screen bg-content">
         <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-2 border-b border-soft-border bg-white/90 px-3 shadow-[0_1px_10px_rgb(58_37_48_/_0.03)] backdrop-blur sm:min-h-20 sm:gap-4 sm:px-6 lg:px-8">
-          <h1 className="min-w-0 truncate text-sm font-black text-ink sm:text-base">{hiddenRouteTitle || (activeItem ? t(activeItem.labelKey) : businessName)}</h1>
+          <div className="flex min-w-0 items-center gap-2">
+            <button type="button" aria-label="فتح قائمة التنقل" aria-expanded={sidebarOpen} aria-controls={sidebarOpen ? "shell-drawer" : undefined} onClick={() => setSidebarOpen(true)} className="grid size-11 shrink-0 place-items-center rounded-xl text-ink hover:bg-primary-soft"><Menu aria-hidden="true" /></button>
+            <h1 className="min-w-0 truncate text-sm font-black text-ink sm:text-base">{hiddenRouteTitle || (activeItem ? t(activeItem.labelKey) : businessName)}</h1>
+          </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <details className="group relative">
@@ -89,14 +107,15 @@ export function AppShell() {
               </summary>
               <div className={cn("absolute top-14 w-64 rounded-2xl border border-[#eee7ea] bg-white p-2 shadow-xl", direction === "rtl" ? "left-0" : "right-0")}>
                 <div className="border-b border-[#f1ebee] px-3 py-3"><p className="font-black text-[#29252A]">{user?.displayName}</p><p className="mt-1 text-xs text-[#736873]">{user?.username} · {roleLabel}</p></div>
-                <button type="button" className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold text-red-700 hover:bg-red-50" onClick={logout}><LogOut className="h-4 w-4" />{t("logout")}</button>
+                {!demoMode && <button type="button" className="mt-1 flex w-full items-center gap-2 rounded-xl px-3 py-3 text-sm font-bold text-red-700 hover:bg-red-50" onClick={logout}><LogOut className="h-4 w-4" />{t("logout")}</button>}
               </div>
             </details>
           </div>
         </header>
 
-        {demoReadOnly && <p className="mx-3 mt-3 rounded-xl bg-primary-soft px-4 py-2 text-sm font-bold text-primary sm:mx-6 lg:mx-8" role="status">نسخة تجريبية ببيانات وهمية — للعرض فقط، الحفظ والتعديل غير متاحين.</p>}
+        {demoReadOnly && <p className="mx-3 mt-3 rounded-xl bg-primary-soft px-4 py-2 text-sm font-bold text-primary sm:mx-6 lg:mx-8" role="status">نسخة تجريبية للعرض فقط — البيانات وهمية</p>}
         {serverStatus === "offline" && <p className="mx-3 mt-3 rounded-xl bg-red-50 px-4 py-2 text-sm font-bold text-red-700 sm:mx-6 lg:mx-8" role="alert">مفيش اتصال بالسيرفر</p>}
+        {showDemoToast && <div role="alert" className="fixed bottom-8 inset-x-4 z-50 mx-auto w-fit rounded-xl bg-stone-900 px-5 py-3 text-white">{demoReadOnlyMessage}</div>}
         <main className="mx-auto w-full max-w-[1600px] p-3 pb-24 sm:p-6 sm:pb-24 lg:p-8"><Outlet /></main>
       </div>
 

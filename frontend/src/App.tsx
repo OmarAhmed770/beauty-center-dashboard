@@ -1,3 +1,5 @@
+import { demoMode } from "@/lib/demo-mode";
+import { BusinessDayProvider } from "@/lib/business-day";
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, Route, Routes } from "react-router-dom";
@@ -7,11 +9,13 @@ import { useAuth } from "@/features/auth/auth-context";
 import { PermissionRoute, ProtectedRoute, RoleRoute } from "@/features/auth/route-guards";
 import { requestInitialSetupStatus } from "@/lib/api/auth";
 
+const DebtsPage = lazy(() => import("@/features/sales/debts-page"));
 const LoginPage = lazy(() => import("@/features/auth/login-page").then((module) => ({ default: module.LoginPage })));
 const StaffRegistrationPage = lazy(() => import("@/features/auth/staff-registration-page").then((module) => ({ default: module.StaffRegistrationPage })));
 const EmployeesPage = lazy(() => import("@/features/employees/employees-page").then((module) => ({ default: module.EmployeesPage })));
 const EmployeeDetailsPage = lazy(() => import("@/features/employees/employee-details-page").then((module) => ({ default: module.EmployeeDetailsPage })));
 const EmployeeAttendancePage = lazy(() => import("@/features/employees/attendance-page").then((module) => ({ default: module.EmployeeAttendancePage })));
+const PayrollPage = lazy(() => import("@/features/employees/payroll-page").then((module) => ({ default: module.PayrollPage })));
 const ExpensesPage = lazy(() => import("@/features/expenses/expenses-page").then((module) => ({ default: module.ExpensesPage })));
 const ExpenseSettingsPage = lazy(() => import("@/features/expenses/expense-settings-page").then((module) => ({ default: module.ExpenseSettingsPage })));
 const CatalogPage = lazy(() => import("@/features/catalog/catalog-page").then((module) => ({ default: module.CatalogPage })));
@@ -35,6 +39,7 @@ const SalesReportPage = lazy(() => import("@/features/reports/sales-report-page"
 const PaymentReportPage = lazy(() => import("@/features/reports/payment-report-page").then((module) => ({ default: module.PaymentReportPage })));
 const ProfitReportPage = lazy(() => import("@/features/reports/profit-report-page").then((module) => ({ default: module.ProfitReportPage })));
 const PriceHistoryReportPage = lazy(() => import("@/features/reports/price-history-report-page").then((module) => ({ default: module.PriceHistoryReportPage })));
+const MonthlyClosingPage = lazy(() => import("@/features/closing/monthly-closing-page"));
 const DailyClosingPage = lazy(() => import("@/features/closing/daily-closing-page").then((module) => ({ default: module.DailyClosingPage })));
 const SettingsPage = lazy(() => import("@/features/backup/settings-page").then((module) => ({ default: module.SettingsPage })));
 const SetupPage = lazy(() => import("@/features/setup/setup-page").then((module) => ({ default: module.SetupPage })));
@@ -55,12 +60,12 @@ export default function App() {
   return (
     <Suspense fallback={<LoadingState fullPage label="جارٍ تحميل الوحدة..." />}>
       <Routes>
-        <Route path="/" element={<InitialRoute />} />
-        <Route path="/setup" element={<SetupPage />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<StaffRegistrationPage />} />
+        <Route path="/" element={demoMode ? <Navigate to="/dashboard" replace /> : <InitialRoute />} />
+        <Route path="/setup" element={demoMode ? <Navigate to="/dashboard" replace /> : <SetupPage />} />
+        <Route path="/login" element={demoMode ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+        <Route path="/register" element={demoMode ? <Navigate to="/dashboard" replace /> : <StaffRegistrationPage />} />
         <Route element={<ProtectedRoute />}>
-          <Route element={<AppShell />}>
+          <Route element={<BusinessDayProvider><AppShell /></BusinessDayProvider>}>
             <Route path="app" element={<HomeRedirect />} />
             <Route path="forbidden" element={<ForbiddenPage />} />
             <Route element={<PermissionRoute permission="ADD_ORDERS" />}>
@@ -78,7 +83,8 @@ export default function App() {
             </Route>
             <Route element={<PermissionRoute permission="SERVICES_AND_PRICES" />}>
               <Route path="catalog" element={<CatalogPage />} />
-              <Route path="catalog/hair" element={<HairPage />} />
+              <Route path="hair" element={<HairPage />} />
+              <Route path="catalog/hair" element={<Navigate to="/hair" replace />} />
               <Route path="catalog/categories" element={<CatalogCategoriesPage />} />
               <Route path="catalog/items/:itemId/history" element={<PriceHistoryPage />} />
             </Route>
@@ -87,8 +93,9 @@ export default function App() {
               <Route path="expenses/settings" element={<ExpenseSettingsPage />} />
             </Route>
             <Route element={<PermissionRoute anyOf={["SETTINGS", "BACKUP_MANAGEMENT"]} />}>
-              <Route path="settings" element={<SettingsPage />} />
+              <Route path="settings" element={demoMode ? <Navigate to="/dashboard" replace /> : <SettingsPage />} />
             </Route>
+            <Route element={<PermissionRoute permission="MANAGE_DEBTS" />}><Route path="/debts" element={<DebtsPage />} /></Route>
             <Route element={<PermissionRoute permission="INVOICES_AND_RETURNS" />}>
               <Route path="sales" element={<SalesPage />} />
               <Route path="sales/invoices/:invoiceId/edit" element={<InvoiceBuilderPage />} />
@@ -111,9 +118,13 @@ export default function App() {
             <Route element={<PermissionRoute permission="DAILY_CLOSING" />}>
               <Route path="daily-closing" element={<DailyClosingPage />} />
             </Route>
+            <Route element={<RoleRoute allowedRoles={["OWNER","ADMIN"]} />}>
+              <Route path="monthly-closing" element={<MonthlyClosingPage />} />
+            </Route>
             <Route element={<RoleRoute allowedRoles={["OWNER"]} />}>
+              <Route path="payroll" element={<PayrollPage />} />
               <Route path="employees/attendance" element={<EmployeeAttendancePage />} />
-              <Route path="users" element={<UsersPage />} />
+              <Route path="users" element={demoMode ? <Navigate to="/dashboard" replace /> : <UsersPage />} />
             </Route>
           </Route>
         </Route>

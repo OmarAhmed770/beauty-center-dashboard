@@ -9,14 +9,22 @@ import java.util.List;
 public record QuickOrderResponse(
         Long invoiceId,
         String invoiceNumber,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer dailyNo,
         BigDecimal total,
-        List<QuickOrderLineResponse> lines) {
+        List<QuickOrderLineResponse> lines,
+        List<InvoiceDepartmentQueueResponse> departmentQueues,
+        List<String> stockWarnings) {
 
     public static QuickOrderResponse from(Invoice invoice, List<InvoiceItem> items) {
+        return from(invoice, items, List.of());
+    }
+
+    public static QuickOrderResponse from(Invoice invoice, List<InvoiceItem> items, List<String> warnings) {
         return new QuickOrderResponse(
                 invoice.getId(),
-                invoice.getInvoiceNumber(),
+                invoice.getInvoiceNumber(), invoice.getDailyNo(),
                 invoice.getFinalTotal(),
-                items.stream().map(QuickOrderLineResponse::from).toList());
+                items.stream().map(QuickOrderLineResponse::from).toList(),
+                InvoiceDepartmentQueueResponse.from(invoice), List.copyOf(warnings));
     }
 }

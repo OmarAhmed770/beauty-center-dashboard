@@ -2,12 +2,15 @@ package com.omar.beautycenter.closing;
 
 import com.omar.beautycenter.audit.AuditLogService;
 import com.omar.beautycenter.closing.dto.CloseDailyRequest;
+import com.omar.beautycenter.closing.dto.ClosingEmployeePaymentResponse;
 import com.omar.beautycenter.closing.dto.DailyClosingPreviewResponse;
 import com.omar.beautycenter.closing.dto.DailyClosingResponse;
 import com.omar.beautycenter.closing.dto.ReopenDailyRequest;
 import com.omar.beautycenter.common.dto.PageResponse;
 import com.omar.beautycenter.common.error.BusinessRuleException;
 import com.omar.beautycenter.common.error.NotFoundException;
+import com.omar.beautycenter.employee.SalaryPaymentRepository;
+import com.omar.beautycenter.sales.InvoiceItemRepository;
 import com.omar.beautycenter.report.FinancialQueryService;
 import com.omar.beautycenter.report.dto.FinancialSummaryResponse;
 import java.math.BigDecimal;
@@ -35,6 +38,10 @@ public class DailyClosingService {
     private final AuditorAware<String> auditorAware;
     private final Clock clock;
     private final BusinessDateTransactionLock transactionLock;
+    private final SalaryPaymentRepository salaryPaymentRepository;
+    private final InvoiceItemRepository invoiceItems;
+    private final ClosingDebts debts;
+    private final ClosingBonuses bonuses;
 
     public DailyClosingService(
             DailyClosingRepository closingRepository,
@@ -44,7 +51,10 @@ public class DailyClosingService {
             AuditLogService auditLogService,
             AuditorAware<String> auditorAware,
             Clock clock,
-            BusinessDateTransactionLock transactionLock) {
+            BusinessDateTransactionLock transactionLock,
+            SalaryPaymentRepository salaryPaymentRepository, InvoiceItemRepository invoiceItems, ClosingDebts debts, ClosingBonuses bonuses) {
+        this.bonuses = bonuses;
+        this.debts=debts;
         this.closingRepository = closingRepository;
         this.paymentTotalRepository = paymentTotalRepository;
         this.expenseTotalRepository = expenseTotalRepository;
@@ -53,6 +63,8 @@ public class DailyClosingService {
         this.auditorAware = auditorAware;
         this.clock = clock;
         this.transactionLock = transactionLock;
+        this.salaryPaymentRepository = salaryPaymentRepository;
+        this.invoiceItems = invoiceItems;
     }
 
     @Transactional(readOnly = true)
@@ -62,8 +74,8 @@ public class DailyClosingService {
         DailyClosingStatus status = closingRepository.findTopByBusinessDateOrderByClosingVersionDesc(businessDate)
                 .map(DailyClosing::getStatus)
                 .orElse(DailyClosingStatus.OPEN);
-        return new DailyClosingPreviewResponse(
-                businessDate, status, financialQueryService.summary(businessDate, businessDate));
+        var summary=financialQueryService.summary(businessDate, businessDate);
+        return new DailyClosingPreviewResponse(businessDate,status,summary,debts.live(businessDate,summary.netSales()), bonuses.live(businessDate));
     }
 
     @Transactional
@@ -81,11 +93,15 @@ public class DailyClosingService {
         BigDecimal actualCash = money(request.actualCash());
         String actor = auditorAware.getCurrentAuditor().orElse("SYSTEM");
         int nextClosingVersion = latestClosing == null ? 1 : latestClosing.getClosingVersion() + 1;
-        DailyClosing closing = new DailyClosing(businessDate, nextClosingVersion);
+        DailyClosing closing = new DailyClosing(businessDate, nextClosingVersion, invoiceItems.soldHairGrams(businessDate));
         closing.close(financials, actualCash, optionalText(request.notes(), 2000), actor,
                 LocalDateTime.now(clock));
         closing = closingRepository.saveAndFlush(closing);
         DailyClosing storedClosing = closing;
+        var debt=debts.live(businessDate,financials.netSales());
+        debts.save(closing.getId(),debt);
+        var bonusRows = bonuses.live(businessDate);
+        bonuses.save(closing.getId(), bonusRows);
 
         List<DailyClosingPaymentTotal> payments = paymentTotalRepository.saveAllAndFlush(
                 financials.paymentTotalsByMethod().stream()
@@ -98,7 +114,7 @@ public class DailyClosingService {
                 Map.of("expectedCash", closing.getExpectedCash(), "actualCash", closing.getActualCash(),
                         "cashDifference", closing.getCashDifference(), "netProfit", closing.getNetProfit(),
                         "closingVersion", closing.getClosingVersion()));
-        return DailyClosingResponse.from(closing, payments, expenses);
+        return DailyClosingResponse.from(closing, payments, expenses, salaryPaymentsAtClosing(closing),debt, bonusRows);
     }
 
     @Transactional
@@ -152,7 +168,19 @@ public class DailyClosingService {
         return DailyClosingResponse.from(
                 closing,
                 paymentTotalRepository.findByClosingIdOrderByCode(closing.getId()),
-                expenseTotalRepository.findByClosingIdOrderByAmountDesc(closing.getId()));
+                expenseTotalRepository.findByClosingIdOrderByAmountDesc(closing.getId()),
+                salaryPaymentsAtClosing(closing),debts.saved(closing.getId()),
+                closing.getPaidBonusTotal() != null && closing.getPaidBonusTotal().signum() > 0 ? bonuses.saved(closing.getId()) : List.of());
+    }
+
+    private List<ClosingEmployeePaymentResponse> salaryPaymentsAtClosing(DailyClosing closing) {
+        // Older snapshots did not record payroll totals. Never invent or recalculate those totals.
+        if (closing.getSalariesPaid() == null || closing.getClosedAt() == null) return null;
+        List<ClosingEmployeePaymentResponse> payments = salaryPaymentRepository.totalsAtClosing(
+                closing.getBusinessDate(), closing.getClosedAt());
+        BigDecimal total = payments.stream().map(ClosingEmployeePaymentResponse::amount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return total.compareTo(closing.getSalariesPaid()) == 0 ? payments : null;
     }
 
     private static void requireDate(LocalDate businessDate) {

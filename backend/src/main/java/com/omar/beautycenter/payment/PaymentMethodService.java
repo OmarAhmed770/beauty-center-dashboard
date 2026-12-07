@@ -72,7 +72,7 @@ public class PaymentMethodService {
     }
 
     @Transactional(readOnly = true)
-    @PreAuthorize("@permissionAccess.hasAny('ADD_ORDERS','EXPENSES','SETTINGS','INVOICES_AND_RETURNS')")
+    @PreAuthorize("@permissionAccess.hasAny('ADD_ORDERS','EXPENSES','SETTINGS','INVOICES_AND_RETURNS','MANAGE_DEBTS')")
     public PageResponse<PaymentMethodResponse> search(
             String query,
             Boolean active,

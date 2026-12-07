@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { DataTableWrapper, tableStyles } from "@/components/shared/data-table-wrapper";
-import { DateRangeFilter, rangeForPreset, type DateRangeValue } from "@/components/shared/date-range-filter";
+import { DateRangeFilter, useBusinessRange } from "@/components/shared/date-range-filter";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ErrorState } from "@/components/shared/error-state";
 import { LoadingState } from "@/components/shared/loading-state";
@@ -16,7 +16,7 @@ import { ReportPageHeader } from "@/features/reports/report-page-header";
 import { formatArabicDate, formatArabicDateTime, formatEgp } from "@/lib/format";
 
 export function PriceHistoryReportPage() {
-  const [range, setRange] = useState<DateRangeValue>(() => rangeForPreset("CURRENT_MONTH"));
+  const [range, setRange] = useBusinessRange("CURRENT_MONTH");
   const [itemId, setItemId] = useState(0);
   const [valueType, setValueType] = useState<PriceValueType | "">("");
   const items = useQuery({ queryKey: catalogKeys.items({ size: 100 }), queryFn: () => searchCatalogItems({ page: 0, size: 100 }) });

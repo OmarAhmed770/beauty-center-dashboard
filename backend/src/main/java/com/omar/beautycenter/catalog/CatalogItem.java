@@ -52,6 +52,11 @@ public class CatalogItem extends BaseAuditEntity {
     @Column(name = "description", length = 2000)
     private String description;
 
+    @jakarta.persistence.Embedded
+    private CatalogStockFields stock = new CatalogStockFields();
+
+    public CatalogStockFields getStock() { return stock; }
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;

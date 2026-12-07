@@ -9,6 +9,9 @@ import org.springframework.data.repository.query.Param;
 
 public interface EmployeeAttendanceRepository extends JpaRepository<EmployeeAttendance, Long> {
 
+    List<EmployeeAttendance> findByEmployeeIdAndBusinessDateBetweenOrderByBusinessDateAsc(
+            Long employeeId, LocalDate fromDate, LocalDate toDate);
+
     Optional<EmployeeAttendance> findByEmployeeIdAndBusinessDate(Long employeeId, LocalDate businessDate);
 
     boolean existsByEmployeeIdAndBusinessDateAndStatus(

@@ -16,7 +16,30 @@ import org.springframework.data.repository.query.Param;
 public interface EmployeeTransactionRepository
         extends Repository<EmployeeTransaction, Long>, JpaSpecificationExecutor<EmployeeTransaction> {
 
+    @Query("select coalesce(sum(p.amount),0) from SalaryPayment p where p.employeeId=:employeeId and p.paidDate between :fromDate and :toDate")
+    BigDecimal salaryPaid(Long employeeId, LocalDate fromDate, LocalDate toDate);
+
     Optional<EmployeeTransaction> findById(Long id);
+
+    @Query("""
+            SELECT COUNT(transaction) FROM EmployeeTransaction transaction
+            WHERE transaction.employee.id = :employeeId AND transaction.type = com.omar.beautycenter.employee.EmployeeTransactionType.PAYMENT
+              AND transaction.status = com.omar.beautycenter.employee.EmployeeTransactionStatus.ACTIVE
+              AND transaction.businessDate >= :fromDate
+              AND NOT EXISTS (SELECT salary.id FROM SalaryPayment salary WHERE salary.paymentTransactionId = transaction.id)
+            """)
+    long countUnallocatedPayments(@Param("employeeId") Long employeeId, @Param("fromDate") LocalDate fromDate);
+
+    @Query("""
+            SELECT COUNT(salary) FROM SalaryPayment salary
+            WHERE salary.paymentTransactionId = :id OR salary.accrualTransactionId = :id
+               OR EXISTS (SELECT attendance.id FROM EmployeeAttendance attendance
+                          WHERE attendance.salaryPaymentId = salary.id AND attendance.dailyWageTransaction.id = :id)
+            """)
+    long countSalaryLinks(@Param("id") Long id);
+
+    long countByEmployeeIdAndTypeAndStatusAndBusinessDateBetween(Long employeeId, EmployeeTransactionType type,
+            EmployeeTransactionStatus status, LocalDate from, LocalDate to);
 
     <S extends EmployeeTransaction> S saveAndFlush(S transaction);
 
@@ -93,4 +116,16 @@ public interface EmployeeTransactionRepository
     long countActivePaymentsOnOrAfter(
             @Param("employeeId") Long employeeId,
             @Param("businessDate") LocalDate businessDate);
+    List<EmployeeTransaction> findByEmployeeIdAndPayrollDeductionTrueAndAppliedSalaryIdIsNullAndStatusAndBusinessDateLessThanEqual(
+            Long employeeId, EmployeeTransactionStatus status, LocalDate through);
+
+    @Query("""
+            SELECT COALESCE(SUM(t.amount),0) FROM EmployeeTransaction t, SalaryPayment p
+            WHERE t.appliedSalaryId=p.id AND p.employeeId=:employeeId AND p.payType <> com.omar.beautycenter.employee.PayType.DAILY
+            AND p.paidDate BETWEEN :fromDate AND :toDate
+            """)
+    BigDecimal settledSalaryDeductions(Long employeeId, LocalDate fromDate, LocalDate toDate);
+
+    boolean existsByIdAndAppliedSalaryIdIsNotNull(Long id);
 }
+

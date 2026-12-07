@@ -157,5 +157,5 @@ export function getArabicApiErrorMessage(error: unknown): string {
 }
 
 export function isClosedDateError(error: unknown): boolean {
-  return parseApiError(error).message === "Financial records cannot be changed for a closed business date.";
+  return ["اليوم المالي مقفل، اطلب من المالك إعادة فتحه من الإقفال اليومي", "Financial records cannot be changed for a closed business date."].includes(parseApiError(error).message);
 }

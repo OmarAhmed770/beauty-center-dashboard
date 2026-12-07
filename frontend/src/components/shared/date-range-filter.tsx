@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { useBusinessDate } from "@/lib/business-day";
 import { CalendarDays, ChevronDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useLocale } from "@/features/locale/locale-context";
@@ -27,28 +29,13 @@ const presetLabels = {
   },
 } as const;
 
-export function cairoDateIso(date = new Date()): string {
-  const values = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: "Africa/Cairo",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    })
-      .formatToParts(date)
-      .map(({ type, value }) => [type, value]),
-  );
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
 function shiftIso(iso: string, amount: number): string {
   const date = new Date(`${iso}T12:00:00Z`);
   date.setUTCDate(date.getUTCDate() + amount);
   return date.toISOString().slice(0, 10);
 }
 
-export function rangeForPreset(preset: DatePreset): DateRangeValue {
-  const today = cairoDateIso();
+export function rangeForPreset(preset: DatePreset, today: string): DateRangeValue {
   if (preset === "YESTERDAY") {
     const yesterday = shiftIso(today, -1);
     return { preset, from: yesterday, to: yesterday };
@@ -62,6 +49,12 @@ export function rangeForPreset(preset: DatePreset): DateRangeValue {
     return { preset, from: `${today.slice(0, 7)}-01`, to: today };
   }
   return { preset, from: today, to: today };
+}
+
+export function useBusinessRange(initial: DatePreset) {
+  const today = useBusinessDate();
+  const [choice, setChoice] = useState<DateRangeValue>(() => rangeForPreset(initial, today));
+  return [choice.preset === "CUSTOM" ? choice : rangeForPreset(choice.preset, today), setChoice] as const;
 }
 
 export function DateRangeFilter({ value, onChange }: { value: DateRangeValue; onChange: (value: DateRangeValue) => void }) {
@@ -93,7 +86,8 @@ export function DateRangeFilter({ value, onChange }: { value: DateRangeValue; on
 }
 
 function PresetButtons({ presets, value, onChange, locale }: { presets: DatePreset[]; value: DateRangeValue; onChange: (value: DateRangeValue) => void; locale: "ar" | "en" }) {
-  return <>{presets.map((preset) => <button key={preset} type="button" className={value.preset === preset ? "min-h-11 rounded-2xl bg-[#A83868] px-4 py-2 text-sm font-bold text-white" : "min-h-11 rounded-2xl bg-[#F9F9F9] px-4 py-2 text-sm font-bold text-[#736873] hover:bg-[#FCEAF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A83868]"} onClick={() => onChange(rangeForPreset(preset))}>{presetLabels[locale][preset]}</button>)}</>;
+  const today = useBusinessDate();
+  return <>{presets.map((preset) => <button key={preset} type="button" className={value.preset === preset ? "min-h-11 rounded-2xl bg-[#A83868] px-4 py-2 text-sm font-bold text-white" : "min-h-11 rounded-2xl bg-[#F9F9F9] px-4 py-2 text-sm font-bold text-[#736873] hover:bg-[#FCEAF2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A83868]"} onClick={() => onChange(rangeForPreset(preset, today))}>{presetLabels[locale][preset]}</button>)}</>;
 }
 
 function CustomRangeInputs({ value, onChange }: { value: DateRangeValue; onChange: (value: DateRangeValue) => void }) {

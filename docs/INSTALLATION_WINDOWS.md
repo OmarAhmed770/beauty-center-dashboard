@@ -36,7 +36,7 @@ Vite reads `frontend/.env.local` or inherited process variables. Direct Spring B
 
 1. Start Docker Desktop and wait for its engine to be available.
 2. Preserve the existing Compose volume. On an existing database, changing `POSTGRES_PASSWORD` in a file does not change the password stored in that database.
-3. Confirm the actual published database port. Compose defaults to host port 5432. Keep `DB_URL` consistent.
+3. Confirm the actual published database port. The prepared development setup uses **5433:5432**; Compose's fallback is 5432 if `POSTGRES_PORT` is unset. Keep `DB_URL` consistent.
 4. Install frontend dependencies once from the project root:
 
    ```powershell
@@ -81,15 +81,15 @@ Keep both processes running while using the application. Use Ctrl+C in their ter
 
 ## 5. First run and maintenance
 
-- Flyway validates/applies V1–V17 on backend startup; JPA validates the schema. Check for `Started BeautyCenterApplication`. `/api/v1/setup/status` is the launcher's readiness endpoint.
+- Flyway validates/applies V1–V31 on backend startup; JPA validates the schema. Check for `Started BeautyCenterApplication`. `/api/v1/setup/status` is the launcher's readiness endpoint.
 - Open the frontend. A new empty installation offers OWNER setup; existing installations go to login. Complete setup on the local machine before giving others access. There is no shared/default login password.
 - Configure the center name/currency and service prices. Optional starter services are inactive until priced/activated; they are not ready-to-sell zero-price services.
 - In Settings > Backup, OWNER chooses an accessible private folder, retention and schedule. Configure `PG_DUMP_PATH`/`PG_RESTORE_PATH` if the tools are not on PATH. Backend backup defaults can also use `BACKUP_ENABLED`, `BACKUP_DIRECTORY` and `BACKUP_RETENTION_COUNT`; saved UI settings control the configured folder/schedule/retention.
 - Keep a separate copy of important backups and verify restoration in a separate test database. Restore replaces the selected installation's data; never experiment on the working database.
 
-## Portfolio demo
+## Public demo
 
-Use the live demo and accounts linked in the [README](../README.md#try-the-demo). The read-only profile blocks business writes and backup operations. Local installations use private configuration and first-run OWNER setup.
+[Run the read-only guest demo](../DEMO_SETUP.md).
 
 ## Troubleshooting
 
@@ -107,4 +107,3 @@ Use the live demo and accounts linked in the [README](../README.md#try-the-demo)
 | Backup/restore unavailable | OWNER access, running PostgreSQL client tools, a writable folder and sufficient disk space are required. Demo blocks these actions deliberately. |
 
 This source distribution is not an automatic offline installer. First-run downloads, printer setup and machine-specific service configuration must be prepared by the installer; do not expose development servers publicly.
-

@@ -8,16 +8,9 @@ An Arabic RTL workspace for the beauty-center owner balancing the till at closin
 
 ## Try the demo
 
-[Open the live demo](https://volumes-unveiling-clutter.ngrok-free.dev/) · [Watch the walkthrough on YouTube](https://youtu.be/yUMPXhUyneM)
+The v1.1 demo opens directly to the Arabic dashboard as a guest. Browse orders, payroll, debts and closing records with fictional data. All writes are blocked. The first start against an empty database creates three months of invoices relative to the current business day.
 
-**Demo only, fictional data.** Both accounts are read-only. You can browse and preview calculations. The server blocks creating and saving business data.
-
-| Username | Demo password | Access |
-| --- | --- | --- |
-| `owner` | `ownerdemo123` | Full owner view |
-| `staff` | `staffdemo123` | Limited staff view |
-
-The demo runs from my own machine and may be offline. The video covers the workflow when the live site is unavailable. On your first visit, ngrok may show a warning page. Click **Visit Site** to continue.
+[Run the demo locally or on Render](DEMO_SETUP.md) · [Watch the earlier version's walkthrough](https://youtu.be/yUMPXhUyneM)
 
 ## What it does
 
@@ -29,6 +22,8 @@ The demo runs from my own machine and may be offline. The video covers the workf
 - Expenses, configurable categories and payment methods, cancellation and financial summaries.
 - Dashboard, date-range reports, cash reconciliation, versioned daily closing and OWNER-authorized reopening.
 - A4 and compact thermal print layouts; manual/scheduled PostgreSQL backups, history, retention, checksum verification and guarded OWNER restore/delete actions.
+
+- Monthly payroll, customer debt balances and partial collections, hair stock by length and grams, monthly closing snapshots and the month-purge workflow. The demo allows inspection only.
 
 ## Screenshots
 
@@ -68,7 +63,7 @@ flowchart TD
     Services --> Audit[Audit records]
     Audit --> JPA
     JPA --> DB[(PostgreSQL)]
-    Flyway[Flyway V1-V17 at startup] --> DB
+    Flyway[Flyway V1-V31 at startup] --> DB
     Owner[OWNER backup controls] --> Backup[Backup service + scheduler]
     Backup --> Tools[pg_dump / pg_restore]
     Tools --> DB
@@ -86,7 +81,7 @@ flowchart TD
 | Frontend | React 19, TypeScript, Vite 8, React Router, TanStack Query, Axios |
 | UI/forms | Tailwind CSS 4, reusable Radix-based controls, React Hook Form, Zod |
 | Backend | Java 17, Spring Boot 3.5, Maven, Spring Security, Spring Data JPA |
-| Storage | PostgreSQL 17; Flyway migrations V1–V17 |
+| Storage | PostgreSQL 17; Flyway migrations V1–V31 |
 | Verification tooling | JUnit/Spring Boot tests; Vitest and Testing Library |
 
 ## Testing
@@ -100,9 +95,9 @@ npm.cmd test
 npm.cmd run build
 ```
 
-Verified on Windows with Java 17 and Node.js 24.14.0. Maven built the backend and passed all **109 tests** (0 failures, errors or skips). Vitest passed all **68 tests across 25 files**. TypeScript typechecking and the Vite production build both passed.
+For v1.1 the frontend passed all 101 tests, typechecking and both builds. The backend suite passed 138 of 140 tests. Two offline-profile tests required an explicit test-only property after removal of the private profile. That adjustment awaits a fresh suite run.
 
-## Getting started
+## Getting started with a normal installation
 
 1. Copy `.env.example` to a private `.env`. Set the database connection and generate an independent JWT secret of at least 32 characters. For Docker, match the `POSTGRES_*` values to the backend database settings.
 2. Install frontend dependencies with `npm.cmd ci` from `frontend`. With Docker Desktop running, launch `Start-BeautyCenter.bat` from the project root. The default ports are 5173 for the frontend, 8080 for the API and 5432 for PostgreSQL.

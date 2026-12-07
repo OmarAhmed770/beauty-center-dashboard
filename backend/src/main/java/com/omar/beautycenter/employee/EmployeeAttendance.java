@@ -47,6 +47,9 @@ public class EmployeeAttendance extends BaseAuditEntity {
     @JoinColumn(name = "daily_wage_transaction_id", unique = true)
     private EmployeeTransaction dailyWageTransaction;
 
+    @Column(name = "salary_payment_id")
+    private Long salaryPaymentId;
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -91,6 +94,12 @@ public class EmployeeAttendance extends BaseAuditEntity {
 
     public long getVersion() {
         return version;
+    }
+
+    public Long getSalaryPaymentId() { return salaryPaymentId; }
+    public void markSalaryPaid(Long paymentId) {
+        if (salaryPaymentId != null) throw new IllegalStateException("Attendance is already paid.");
+        salaryPaymentId = paymentId;
     }
 
     public void markPresent(EmployeeTransaction transaction) {

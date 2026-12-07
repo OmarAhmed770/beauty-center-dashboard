@@ -23,5 +23,8 @@ public record FinancialTotals(
         BigDecimal cashEmployeeOutflows,
         BigDecimal cashRefunds,
         BigDecimal cashAdjustments,
-        BigDecimal expectedCash) {
+        BigDecimal expectedCash,
+        BigDecimal salaryAccruals,
+        BigDecimal salariesPaid,
+        BigDecimal netAfterSalaries) {
 }

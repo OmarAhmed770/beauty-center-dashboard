@@ -12,6 +12,7 @@ import java.util.List;
 public record InvoiceDetailsResponse(
         Long id,
         String invoiceNumber,
+        @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) Integer dailyNo,
         LocalDate businessDate,
         String customerName,
         String customerPhone,
@@ -32,17 +33,18 @@ public record InvoiceDetailsResponse(
         LocalDateTime completedAt,
         String cancelledBy,
         LocalDateTime cancelledAt,
-        String cancellationReason) {
+        String cancellationReason,
+        List<InvoiceDepartmentQueueResponse> departmentQueues, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) com.omar.beautycenter.sales.InvoiceDebts.Balance debt) {
 
     public static InvoiceDetailsResponse from(
             Invoice invoice,
             List<InvoiceItem> items,
             List<InvoicePayment> payments,
             List<InvoiceRefundResponse> refunds,
-            boolean includeCost) {
+            boolean includeCost, com.omar.beautycenter.sales.InvoiceDebts.Balance debt) {
         return new InvoiceDetailsResponse(
                 invoice.getId(),
-                invoice.getInvoiceNumber(),
+                invoice.getInvoiceNumber(), invoice.getDailyNo(),
                 invoice.getBusinessDate(),
                 invoice.getCustomerName(),
                 invoice.getCustomerPhone(),
@@ -63,6 +65,7 @@ public record InvoiceDetailsResponse(
                 invoice.getCompletedAt(),
                 invoice.getCancelledBy(),
                 invoice.getCancelledAt(),
-                invoice.getCancellationReason());
+                invoice.getCancellationReason(),
+                InvoiceDepartmentQueueResponse.from(invoice), debt);
     }
 }

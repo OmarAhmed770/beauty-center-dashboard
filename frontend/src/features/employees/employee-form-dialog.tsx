@@ -1,3 +1,5 @@
+import { MobileInput } from "@/components/shared/mobile-input";
+import { validMobile, mobileMessage, cleanMobile } from "@/lib/egyptian-mobile";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -15,27 +17,16 @@ import type { Employee } from "@/features/employees/types";
 import { getArabicApiErrorMessage } from "@/lib/api/errors";
 import type { SystemPermission } from "@/types/auth";
 
-const permissionLabels: Array<{ value: SystemPermission; label: string }> = [
-  { value: "DASHBOARD", label: "الرئيسية" },
-  { value: "ADD_ORDERS", label: "إضافة أوردرات" },
-  { value: "EXPENSES", label: "المصروفات" },
-  { value: "SERVICES_AND_PRICES", label: "الخدمات والأسعار" },
-  { value: "EMPLOYEES", label: "الموظفون" },
-  { value: "DAILY_CLOSING", label: "قفل اليوم" },
-  { value: "REPORTS", label: "التقارير" },
-  { value: "INVOICES_AND_RETURNS", label: "الفواتير والمرتجعات" },
-  { value: "SETTINGS", label: "الإعدادات" },
-  { value: "BACKUP_MANAGEMENT", label: "النسخ الاحتياطي" },
-];
+import { permissionLabels } from "@/features/users/api";
 
 export function EmployeeFormDialog({ open, employee, onOpenChange, onSaved }: { open: boolean; employee?: Employee | null; onOpenChange: (open: boolean) => void; onSaved?: (employee: Employee) => void }) {
   const queryClient = useQueryClient();
   const { hasAnyRole } = useAuth();
   const owner = hasAnyRole(["OWNER"]);
   const permissions = useQuery({ queryKey: employee ? employeeKeys.permissions(employee.id) : ["employees", "new", "permissions"], queryFn: () => getEmployeePermissions(employee!.id), enabled: Boolean(open && employee && owner) });
-  const { register, handleSubmit, reset, setError, formState: { errors } } = useForm<EmployeeFormValues>({
+  const { register, watch, handleSubmit, reset, setError, formState: { errors } } = useForm<EmployeeFormValues>({
     resolver: zodResolver(employeeSchema),
-    defaultValues: { name: "", phone: "", position: "", defaultDailyWage: "0.00", notes: "" },
+    defaultValues: { name: "", phone: "", defaultDailyWage: "0.00", notes: "", payType: "MONTHLY", payRate: "" },
   });
 
   useEffect(() => {
@@ -43,14 +34,18 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, onSaved }: { 
     reset(employee ? {
       name: employee.name,
       phone: employee.phone ?? "",
-      position: employee.position,
       defaultDailyWage: String(employee.defaultDailyWage),
       notes: employee.notes ?? "",
-    } : { name: "", phone: "", position: "", defaultDailyWage: "0.00", notes: "" });
-  }, [employee, open, reset]);
+      payType: "MONTHLY", payRate: employee.payType === "MONTHLY" ? String(employee.payRate) : owner ? "" : undefined,
+    } : { name: "", phone: "", defaultDailyWage: "0.00", notes: "", payType: "MONTHLY", payRate: "" });
+  }, [employee, open, reset, owner]);
 
   const mutation = useMutation({
-    mutationFn: (values: EmployeeFormValues) => employee ? updateEmployee(employee.id, values) : createEmployee(values),
+    mutationFn: (values: EmployeeFormValues) => {
+      const { payType, payRate, ...legacy } = values;
+      const input = owner ? { ...legacy, payType, payRate } : legacy;
+      return employee ? updateEmployee(employee.id, input) : createEmployee(input);
+    },
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: employeeKeys.all });
       queryClient.setQueryData(employeeKeys.detail(saved.id), saved);
@@ -69,21 +64,16 @@ export function EmployeeFormDialog({ open, employee, onOpenChange, onSaved }: { 
       description="ستُراجع البيانات مرة أخرى في الخادم قبل الحفظ."
       onOpenChange={onOpenChange}
       size="lg"
-      footer={<><Button variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>رجوع</Button><Button type="submit" form="employee-form" disabled={mutation.isPending}>{mutation.isPending ? "جارٍ الحفظ..." : employee ? "حفظ التعديلات" : "إضافة الموظف"}</Button></>}
+      footer={<><Button variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>رجوع</Button><Button type="submit" form="employee-form" disabled={mutation.isPending || !validMobile(watch("phone"))}>{mutation.isPending ? "جارٍ الحفظ..." : employee ? "حفظ التعديلات" : "إضافة الموظف"}</Button></>}
     >
       <form id="employee-form" className="grid gap-5 sm:grid-cols-2" onSubmit={submit} noValidate>
         <FormField label="اسم الموظف" htmlFor="employee-name" required error={errors.name?.message}>
           <Input id="employee-name" autoFocus maxLength={150} {...register("name")} />
         </FormField>
-        <FormField label="رقم الهاتف" htmlFor="employee-phone" error={errors.phone?.message}>
-          <Input id="employee-phone" dir="ltr" inputMode="tel" maxLength={50} {...register("phone")} />
+        <FormField label="رقم الهاتف" htmlFor="employee-phone" error={!validMobile(watch("phone")) ? mobileMessage : errors.phone?.message}>
+          <MobileInput id="employee-phone" dir="ltr" inputMode="tel" maxLength={50} {...register("phone", {setValueAs: cleanMobile})} />
         </FormField>
-        <FormField label="المسمى الوظيفي" htmlFor="employee-position" required error={errors.position?.message}>
-          <Input id="employee-position" maxLength={100} {...register("position")} />
-        </FormField>
-        <FormField label="الأجر اليومي الافتراضي" htmlFor="employee-wage" required error={errors.defaultDailyWage?.message}>
-          <MoneyInput id="employee-wage" {...register("defaultDailyWage")} />
-        </FormField>
+        {owner && <FormField label="الراتب الشهري (ج.م)" htmlFor="employee-pay-rate" required error={errors.payRate?.message} hint={employee && employee.payType !== "MONTHLY" ? "أدخل الراتب الشهري للتحويل عند الحفظ. سجل الأجور السابق محفوظ." : undefined}><MoneyInput id="employee-pay-rate" {...register("payRate")} /></FormField>}
         <div className="sm:col-span-2">
           <FormField label="ملاحظات" htmlFor="employee-notes" error={errors.notes?.message}>
             <Textarea id="employee-notes" maxLength={2000} {...register("notes")} />
@@ -103,7 +93,7 @@ function EmployeePermissionsPanel({ employee, permissions, loading }: { employee
     onSuccess: (saved) => queryClient.setQueryData(employeeKeys.permissions(employee.id), saved),
   });
   if (loading) return <p className="text-sm text-stone-500">جارٍ تحميل صلاحيات الحساب...</p>;
-  if (!permissions?.accountLinked) return <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-bold text-amber-900">اربط هذا الموظف بحساب مستخدم من صفحة المستخدمين أولًا، ثم حدّد صلاحياته هنا.</div>;
+  if (!permissions?.accountLinked) return null;
   const toggle = (permission: SystemPermission) => {
     const current = new Set(permissions.permissions);
     current.has(permission) ? current.delete(permission) : current.add(permission);

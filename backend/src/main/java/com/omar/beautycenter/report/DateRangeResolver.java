@@ -1,7 +1,7 @@
 package com.omar.beautycenter.report;
 
 import com.omar.beautycenter.common.error.BusinessRuleException;
-import java.time.Clock;
+import com.omar.beautycenter.common.config.BusinessDay;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
@@ -10,10 +10,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class DateRangeResolver {
 
-    private final Clock clock;
+    private final BusinessDay days;
 
-    public DateRangeResolver(Clock clock) {
-        this.clock = clock;
+    public DateRangeResolver(BusinessDay days) {
+        this.days = days;
     }
 
     public DateRange resolve(
@@ -21,7 +21,7 @@ public class DateRangeResolver {
             LocalDate customFrom,
             LocalDate customTo) {
         DashboardFilter selected = filter == null ? DashboardFilter.TODAY : filter;
-        LocalDate today = LocalDate.now(clock);
+        LocalDate today = days.today();
         return switch (selected) {
             case TODAY -> new DateRange(today, today);
             case YESTERDAY -> new DateRange(today.minusDays(1), today.minusDays(1));

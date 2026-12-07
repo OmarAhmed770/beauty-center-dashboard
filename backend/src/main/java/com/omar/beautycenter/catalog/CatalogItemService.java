@@ -34,6 +34,7 @@ public class CatalogItemService {
     private final AuditorAware<String> auditorAware;
     private final Clock clock;
     private final AuditLogService auditLogService;
+    private final HairProductStockRepository hairStock;
 
     public CatalogItemService(
             CatalogItemRepository itemRepository,
@@ -41,7 +42,8 @@ public class CatalogItemService {
             CatalogCategoryService categoryService,
             AuditorAware<String> auditorAware,
             Clock clock,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService, HairProductStockRepository hairStock) {
+        this.hairStock = hairStock;
         this.itemRepository = itemRepository;
         this.priceHistoryRepository = priceHistoryRepository;
         this.categoryService = categoryService;
@@ -71,7 +73,8 @@ public class CatalogItemService {
                 CatalogValidation.money(request.currentCost(), "Cost"),
                 Boolean.TRUE.equals(request.active()),
                 CatalogValidation.optionalText(request.description(), "Description", 2000));
-        return CatalogItemResponse.from(itemRepository.saveAndFlush(item), true);
+        item.getStock().configure(request.stock(), item.getItemType() == CatalogItemType.HAIR_PRODUCT);
+        return response(itemRepository.saveAndFlush(item), true);
     }
 
     @Transactional
@@ -84,7 +87,8 @@ public class CatalogItemService {
                 CatalogValidation.requiredText(request.nameEnglish(), "English name", 150),
                 category,
                 CatalogValidation.optionalText(request.description(), "Description", 2000));
-        return CatalogItemResponse.from(itemRepository.saveAndFlush(item), true);
+        item.getStock().configure(request.stock(), item.getItemType() == CatalogItemType.HAIR_PRODUCT);
+        return response(itemRepository.saveAndFlush(item), true);
     }
 
     @Transactional
@@ -135,7 +139,7 @@ public class CatalogItemService {
         auditLogService.record("CATALOG_PRICE_CHANGED", "CATALOG_ITEM", item.getId(), null,
                 Map.of("sellingPrice", item.getCurrentSellingPrice(), "cost", item.getCurrentCost(),
                         "reason", reason));
-        return CatalogItemResponse.from(item, true);
+        return response(item, true);
     }
 
     @Transactional
@@ -143,13 +147,13 @@ public class CatalogItemService {
     public CatalogItemResponse setActive(Long itemId, boolean active) {
         CatalogItem item = getEntityById(itemId);
         item.setActive(active);
-        return CatalogItemResponse.from(itemRepository.saveAndFlush(item), true);
+        return response(itemRepository.saveAndFlush(item), true);
     }
 
     @Transactional(readOnly = true)
     @PreAuthorize("@permissionAccess.hasAny('SERVICES_AND_PRICES','ADD_ORDERS')")
     public CatalogItemResponse getById(Long itemId) {
-        return CatalogItemResponse.from(getEntityById(itemId), canViewCosts());
+        return response(getEntityById(itemId), canViewCosts());
     }
 
     @Transactional(readOnly = true)
@@ -164,14 +168,23 @@ public class CatalogItemService {
         String search = query == null || query.isBlank()
                 ? null
                 : "%" + query.strip().toLowerCase(Locale.ROOT) + "%";
-        Page<CatalogItemResponse> result = itemRepository.search(
+        Page<CatalogItem> result = itemRepository.search(
                         categoryId,
                         itemType,
                         active,
                         search,
-                        PageRequest.of(page, size, Sort.by("nameEnglish").ascending()))
-                .map(item -> CatalogItemResponse.from(item, canViewCosts()));
-        return PageResponse.from(result);
+                        PageRequest.of(page, size, Sort.by("nameEnglish").ascending()));
+        var hairIds = result.stream().filter(i -> i.getItemType() == CatalogItemType.HAIR_PRODUCT).map(CatalogItem::getId).toList();
+        Map<Long, BigDecimal> grams = hairIds.isEmpty() ? Map.of() : hairStock.findAllByHairItemIdIn(hairIds).stream()
+                .collect(java.util.stream.Collectors.toMap(row -> row.getHairItem().getId(), HairProductStock::getAvailableGrams));
+        boolean costs = canViewCosts();
+        return PageResponse.from(result.map(item -> CatalogItemResponse.from(item, costs, grams.get(item.getId()))));
+    }
+
+    private CatalogItemResponse response(CatalogItem item, boolean costs) {
+        var grams = item.getItemType() == CatalogItemType.HAIR_PRODUCT
+                ? hairStock.findByHairItemId(item.getId()).map(HairProductStock::getAvailableGrams).orElse(null) : null;
+        return CatalogItemResponse.from(item, costs, grams);
     }
 
     @Transactional(readOnly = true)

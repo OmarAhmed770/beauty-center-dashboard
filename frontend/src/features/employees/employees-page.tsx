@@ -55,12 +55,12 @@ export function EmployeesPage() {
     <div className="space-y-6">
       <PageHeader
         title="الموظفون"
-        description="اختر الموظف لتسجيل الأجر أو السلفة أو العمولة بسهولة."
-        actions={canManage && <>{isOwner && <Button asChild variant="outline"><Link to="/employees/attendance"><CalendarCheck className="h-4 w-4" />تسجيل الحضور</Link></Button>}<Button onClick={() => { setEditingEmployee(null); setFormOpen(true); }}><Plus className="h-4 w-4" />إضافة موظف</Button></>}
+        description="اختر الموظف لتسجيل السلفة أو البونص أو الخصم بسهولة."
+        actions={canManage && <>{isOwner && <Button asChild variant="outline"><Link to="/employees/attendance"><CalendarCheck className="h-4 w-4" />تسجيل الحضور</Link></Button>}{isOwner && <Button onClick={() => { setEditingEmployee(null); setFormOpen(true); }}><Plus className="h-4 w-4" />إضافة موظف</Button>}</>}
       />
 
       <form className="grid gap-3 rounded-[1.5rem] border border-[#eee7ea] bg-white p-4 shadow-[0_10px_30px_rgb(41_37_42_/_0.04)] md:grid-cols-[1fr_220px_auto]" onSubmit={submitSearch}>
-        <label className="relative"><span className="sr-only">بحث</span><Search className="absolute right-3.5 top-3.5 h-5 w-5 text-stone-400" /><Input className="pr-11" value={draftQuery} onChange={(event) => setDraftQuery(event.target.value)} placeholder="الاسم أو الهاتف أو المسمى الوظيفي" /></label>
+        <label className="relative"><span className="sr-only">بحث</span><Search className="absolute right-3.5 top-3.5 h-5 w-5 text-stone-400" /><Input className="pr-11" value={draftQuery} onChange={(event) => setDraftQuery(event.target.value)} placeholder="الاسم أو الهاتف" /></label>
         <Select aria-label="حالة الموظف" value={activeFilter} onChange={(event) => { setActiveFilter(event.target.value as typeof activeFilter); setPage(0); }}><option value="all">كل الحالات</option><option value="active">نشط</option><option value="inactive">غير نشط</option></Select>
         <Button type="submit" variant="secondary"><Search className="h-4 w-4" />بحث</Button>
       </form>
@@ -69,12 +69,12 @@ export function EmployeesPage() {
       {employeesQuery.isPending ? <LoadingState label="جارٍ تحميل الموظفين..." /> : employeesQuery.isError ? <ErrorState error={employeesQuery.error} onRetry={() => void employeesQuery.refetch()} /> : employeesQuery.data.content.length === 0 ? <EmptyState title="لا يوجد موظفون مطابقون" description="غيّر معايير البحث أو أضف موظفًا جديدًا إذا كانت لديك الصلاحية." /> : (
         <>
           <DataTableWrapper label="قائمة الموظفين">
-            <thead className={tableStyles.head}><tr><th>الموظف</th><th>المسمى</th><th>الحالة</th><th className="w-64">الإجراءات</th></tr></thead>
+            <thead className={tableStyles.head}><tr><th>الموظف</th><th>الحالة</th><th className="w-64">الإجراءات</th></tr></thead>
             <tbody className={tableStyles.body}>
               {employeesQuery.data.content.map((employee) => (
                 <tr key={employee.id}>
                   <td><p className="font-black text-stone-900">{employee.name}</p><p className="mt-1 text-xs text-stone-400">رقم #{employee.id}</p></td>
-                  <td>{employee.position}</td><td><StatusBadge tone={employee.active ? "success" : "neutral"}>{employee.active ? "نشط" : "غير نشط"}</StatusBadge></td>
+                  <td><StatusBadge tone={employee.active ? "success" : "neutral"}>{employee.active ? "نشط" : "غير نشط"}</StatusBadge></td>
                   <td><div className="flex flex-wrap gap-2"><Button asChild size="sm" variant="outline"><Link to={`/employees/${employee.id}`}><Eye className="h-4 w-4" />التفاصيل</Link></Button>{canManage && <><Button size="sm" variant="ghost" onClick={() => { setEditingEmployee(employee); setFormOpen(true); }}><Pencil className="h-4 w-4" />تعديل</Button><Button size="sm" variant="ghost" className={employee.active ? "text-red-700" : "text-emerald-700"} onClick={() => { setActionError(null); setStatusTarget(employee); }}>{employee.active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}{employee.active ? "إيقاف" : "تفعيل"}</Button></>}</div></td>
                 </tr>
               ))}

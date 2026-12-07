@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.user;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -50,7 +49,6 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 class UserManagementIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
 
     @Autowired private MockMvc mockMvc;
@@ -225,8 +223,8 @@ class UserManagementIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(java.util.Map.of("permissions", allPermissions))))
                     .andExpect(status().isForbidden());
-            org.junit.jupiter.api.Assertions.assertEquals(assigned.size(),
-                    jdbcTemplate.queryForObject("SELECT COUNT(*) FROM user_permissions WHERE user_id = ?", Integer.class, staff.getId()));
+            org.junit.jupiter.api.Assertions.assertEquals(assigned,
+                    userRepository.findById(staff.getId()).orElseThrow().getPermissions());
         }
     }
 
@@ -302,8 +300,8 @@ class UserManagementIntegrationTest {
                 .andExpect(jsonPath("$.active").value(true))
                 .andExpect(jsonPath("$.registrationStatus").value("APPROVED"))
                 .andExpect(jsonPath("$.roles[0]").value("RECEPTIONIST"))
-                .andExpect(jsonPath("$.employeeId").isNumber())
-                .andExpect(jsonPath("$.employeeName").value("Pending Receptionist"));
+                .andExpect(jsonPath("$.employeeId").doesNotExist())
+                .andExpect(jsonPath("$.permissions", org.hamcrest.Matchers.contains("ADD_ORDERS")));
         login("pending.reception", "staff-password-2026");
 
         mockMvc.perform(post("/api/v1/auth/register")

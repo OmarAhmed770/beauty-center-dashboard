@@ -14,6 +14,19 @@ export async function searchHairConfigurations(params: { hairItemId?: number; ac
   return data;
 }
 
+export async function listStockLines(active?: boolean) {
+  const first = await searchHairConfigurations({ active, size: 100 });
+  const rows = [...first.content];
+  for (let page = 1; page < first.totalPages; page++)
+    rows.push(...(await searchHairConfigurations({ active, page, size: 100 })).content);
+  return rows.filter(row => row.stockType).sort((a,b) =>
+    a.brand.localeCompare(b.brand, "ar") || (a.lengthCm ?? Infinity) - (b.lengthCm ?? Infinity) || a.length.localeCompare(b.length, "ar"));
+}
+
+export function saveStockLine(id: number | undefined, data: { type?: string; length?: string; grams?: string; add?: boolean; alertGrams?: string; active?: boolean }) {
+  return id == null ? apiClient.post("/api/v1/hair-stock/lines", data) : apiClient.patch(`/api/v1/hair-stock/lines/${id}`, data);
+}
+
 export async function getHairStock(hairItemId: number): Promise<HairStock> {
   const { data } = await apiClient.get<HairStock>(`/api/v1/hair-stock/${hairItemId}`);
   return data;

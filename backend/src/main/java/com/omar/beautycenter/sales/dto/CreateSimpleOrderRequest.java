@@ -1,5 +1,7 @@
 package com.omar.beautycenter.sales.dto;
 
+import com.omar.beautycenter.common.EgyptianMobile;
+
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -18,7 +20,7 @@ public record CreateSimpleOrderRequest(
         @Size(max = 150, message = "Customer name must not exceed 150 characters.")
         String customerName,
 
-        @Size(max = 50, message = "Customer phone must not exceed 50 characters.")
+        @jakarta.validation.constraints.Pattern(regexp=EgyptianMobile.FORMAT, message=EgyptianMobile.MESSAGE)
         String customerPhone,
 
         @NotNull(message = "Business date is required.")
@@ -45,4 +47,6 @@ public record CreateSimpleOrderRequest(
 
         @Size(max = 2000, message = "Notes must not exceed 2000 characters.")
         String notes) {
+    public CreateSimpleOrderRequest { customerPhone = EgyptianMobile.clean(customerPhone); }
+
 }

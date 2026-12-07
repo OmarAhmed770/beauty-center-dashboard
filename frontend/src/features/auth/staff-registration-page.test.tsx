@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -9,7 +8,7 @@ import { StaffRegistrationPage } from "@/features/auth/staff-registration-page";
 
 const { identityMock, registrationMock } = vi.hoisted(() => ({ identityMock: vi.fn(), registrationMock: vi.fn() }));
 
-vi.mock("@/lib/api/auth", () => ({
+vi.mock("@/lib/api/auth", () => ({ requestInitialSetupStatus: async () => ({ offlinePassword: true }),
   requestPublicBusinessIdentity: identityMock,
   requestStaffRegistration: registrationMock,
 }));
@@ -42,8 +41,8 @@ describe("StaffRegistrationPage", () => {
 
     await user.type(screen.getByLabelText(/^الاسم الكامل/), "موظف جديد");
     await user.type(screen.getByLabelText(/^اسم المستخدم/), "staff.user");
-    await user.type(screen.getByLabelText(/^كلمة المرور/), "securepassword12");
-    await user.type(screen.getByLabelText(/^تأكيد كلمة المرور/), "securepassword12");
+    await user.type(screen.getByLabelText(/^كلمة المرور/), "1");
+    await user.type(screen.getByLabelText(/^تأكيد كلمة المرور/), "1");
     fireEvent.submit(screen.getByRole("form", { name: "نموذج إنشاء حساب موظف" }));
 
     expect(await screen.findByText(/تم إرسال طلب الحساب/)).toBeInTheDocument();
@@ -51,8 +50,8 @@ describe("StaffRegistrationPage", () => {
     expect(registrationMock.mock.calls[0][0]).toEqual({
       displayName: "موظف جديد",
       username: "staff.user",
-      password: "securepassword12",
-      passwordConfirmation: "securepassword12",
+      password: "1",
+      passwordConfirmation: "1",
       phone: undefined,
     });
   });

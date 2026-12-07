@@ -18,7 +18,9 @@ public class DashboardController {
 
     private final FinancialQueryService financialQueryService;
 
-    public DashboardController(FinancialQueryService financialQueryService) {
+    private final com.omar.beautycenter.closing.MonthlySnapshotStore snapshots;
+    public DashboardController(FinancialQueryService financialQueryService, com.omar.beautycenter.closing.MonthlySnapshotStore snapshots) {
+        this.snapshots=snapshots;
         this.financialQueryService = financialQueryService;
     }
 
@@ -29,6 +31,13 @@ public class DashboardController {
             @RequestParam(defaultValue = "TODAY") DashboardFilter filter,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate) {
+        if (filter==DashboardFilter.CUSTOM && fromDate!=null && fromDate.getDayOfMonth()==1) {
+            var month=java.time.YearMonth.from(fromDate);
+            if(month.atEndOfMonth().equals(toDate)){
+                var saved=snapshots.read(month,true);
+                if(saved.isPresent())return FinancialSummaryResponse.empty(fromDate,toDate);
+            }
+        }
         return financialQueryService.dashboard(filter, fromDate, toDate);
     }
 }

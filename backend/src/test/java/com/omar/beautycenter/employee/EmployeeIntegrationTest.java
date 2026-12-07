@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,7 +42,6 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 class EmployeeIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
     private static final LocalDate BUSINESS_DATE = LocalDate.of(2026, 7, 26);
 
@@ -86,7 +84,7 @@ class EmployeeIntegrationTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
-                .andExpect(jsonPath("$.validationErrors.length()").value(3));
+                .andExpect(jsonPath("$.validationErrors[*].field", org.hamcrest.Matchers.containsInAnyOrder("name", "defaultDailyWage")));
     }
 
     @Test
@@ -353,8 +351,10 @@ class EmployeeIntegrationTest {
                 .andExpect(jsonPath("$.commissions").value(30.00))
                 .andExpect(jsonPath("$.employeeCost").value(150.00))
                 .andExpect(jsonPath("$.netProfit").value(-150.00))
-                .andExpect(jsonPath("$.cashEmployeePayments").value(75.00))
-                .andExpect(jsonPath("$.expectedCashBalance").value(-75.00));
+                .andExpect(jsonPath("$.paidBonuses").value(50.00))
+                .andExpect(jsonPath("$.netAfterSalaries").value(-50.00))
+                .andExpect(jsonPath("$.cashEmployeePayments").value(105.00))
+                .andExpect(jsonPath("$.expectedCashBalance").value(-105.00));
 
         mockMvc.perform(get("/api/v1/reports/financial")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))

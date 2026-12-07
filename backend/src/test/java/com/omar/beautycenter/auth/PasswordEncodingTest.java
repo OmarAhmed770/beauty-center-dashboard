@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -13,7 +12,6 @@ class PasswordEncodingTest {
 
     @Test
     void bcryptHashesAndVerifiesPasswordWithoutStoringPlainText() {
-        // TEST ONLY - synthetic password.
         String rawPassword = "test-only-strong-password";
 
         String encodedPassword = passwordEncoder.encode(rawPassword);

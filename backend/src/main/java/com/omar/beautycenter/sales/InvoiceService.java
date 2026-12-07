@@ -1,7 +1,10 @@
 package com.omar.beautycenter.sales;
 
+import com.omar.beautycenter.common.config.BusinessDay;
+
 import com.omar.beautycenter.audit.AuditLogService;
 import com.omar.beautycenter.catalog.HairStockService;
+import com.omar.beautycenter.catalog.CatalogStockService;
 import com.omar.beautycenter.closing.BusinessDateWriteGuard;
 import com.omar.beautycenter.common.dto.PageResponse;
 import com.omar.beautycenter.common.error.BusinessRuleException;
@@ -56,6 +59,7 @@ public class InvoiceService {
     private static final DateTimeFormatter NUMBER_DATE = DateTimeFormatter.BASIC_ISO_DATE;
     private final ConcurrentHashMap<String, ReentrantLock> quickOrderLocks = new ConcurrentHashMap<>();
 
+    private final InvoiceDebts debts;
     private final InvoiceRepository invoiceRepository;
     private final InvoiceItemRepository itemRepository;
     private final InvoicePaymentRepository paymentRepository;
@@ -66,10 +70,15 @@ public class InvoiceService {
     private final BusinessDateWriteGuard businessDateWriteGuard;
     private final AuditLogService auditLogService;
     private final HairStockService hairStockService;
+    private final CatalogStockService catalogStockService;
+    private final DailyInvoiceNumbers dailyNumbers;
+    private final InvoiceQueueService invoiceQueueService;
     private final AuditorAware<String> auditorAware;
     private final Clock clock;
+    private final BusinessDay days;
 
     public InvoiceService(
+            InvoiceDebts debts,
             InvoiceRepository invoiceRepository,
             InvoiceItemRepository itemRepository,
             InvoicePaymentRepository paymentRepository,
@@ -80,8 +89,12 @@ public class InvoiceService {
             BusinessDateWriteGuard businessDateWriteGuard,
             AuditLogService auditLogService,
             HairStockService hairStockService,
+            CatalogStockService catalogStockService,
+            InvoiceQueueService invoiceQueueService, DailyInvoiceNumbers dailyNumbers,
             AuditorAware<String> auditorAware,
-            Clock clock) {
+            Clock clock, BusinessDay days) {
+        this.days = days;
+        this.debts = debts;
         this.invoiceRepository = invoiceRepository;
         this.itemRepository = itemRepository;
         this.paymentRepository = paymentRepository;
@@ -92,6 +105,9 @@ public class InvoiceService {
         this.businessDateWriteGuard = businessDateWriteGuard;
         this.auditLogService = auditLogService;
         this.hairStockService = hairStockService;
+        this.catalogStockService = catalogStockService;
+        this.dailyNumbers = dailyNumbers;
+        this.invoiceQueueService = invoiceQueueService;
         this.auditorAware = auditorAware;
         this.clock = clock;
     }
@@ -109,21 +125,23 @@ public class InvoiceService {
     @Transactional
     @PreAuthorize("@permissionAccess.has('ADD_ORDERS')")
     public InvoiceDetailsResponse createSimpleOrder(CreateSimpleOrderRequest request) {
-        businessDateWriteGuard.assertWritable(request.businessDate());
+        var instant = clock.instant();
+        var day = days.of(instant);
+        businessDateWriteGuard.assertWritable(day);
         InvoiceItemSnapshot manualItem = itemCalculationService.calculateManual(
                 request.description(), request.totalAmount(), request.employeeId());
         List<ResolvedPayment> resolvedPayments = resolvePayments(List.of(new InvoicePaymentRequest(
                 request.paymentMethodId(), request.totalAmount(), request.paymentReference())));
 
         Invoice invoice = newDraft(
-                request.businessDate(), request.customerName(), request.customerPhone(), request.notes());
+                day, request.customerName(), request.customerPhone(), request.notes());
         invoiceRepository.saveAndFlush(invoice);
         itemRepository.saveAndFlush(new InvoiceItem(invoice, manualItem));
         refreshTotals(invoice);
         replacePayments(invoice, resolvedPayments);
         invoiceRepository.saveAndFlush(invoice);
 
-        return completeDraft(invoice);
+        return completeDraft(invoice, instant);
     }
 
     /**
@@ -144,15 +162,17 @@ public class InvoiceService {
                 assertReadableByCurrentUser(existing);
                 return QuickOrderResponse.from(
                         existing,
-                        itemRepository.findAllByInvoiceIdOrderById(existing.getId()));
+                        itemRepository.findAllByInvoiceIdOrderById(existing.getId()), catalogStockService.warnings(existing.getId()));
             }
 
-            businessDateWriteGuard.assertWritable(request.businessDate());
+            var instant = clock.instant();
+            var day = days.of(instant);
+            businessDateWriteGuard.assertWritable(day);
             List<InvoiceItemSnapshot> snapshots = request.lines().stream()
-                    .map(line -> itemCalculationService.calculateQuickOrder(line, request.businessDate()))
+                    .map(line -> itemCalculationService.calculateQuickOrder(line, day))
                     .toList();
             long distinctHairProducts = snapshots.stream()
-                    .filter(snapshot -> snapshot.hairConfiguration() != null)
+                    .filter(snapshot -> snapshot.hairConfiguration() != null && snapshot.consumedGrams() == null)
                     .map(snapshot -> snapshot.catalogItem().getId())
                     .distinct()
                     .count();
@@ -160,9 +180,9 @@ public class InvoiceService {
                 throw new BusinessRuleException("Only one hair product may be used in a single order.");
             }
             Invoice invoice = newDraft(
-                    request.businessDate(),
-                    request.customerName(),
-                    request.customerPhone(),
+                    day,
+                    request.debt()==null ? request.customerName() : request.debt().customerName(),
+                    request.debt()==null ? request.customerPhone() : request.debt().customerPhone(),
                     request.notes(),
                     clientRequestId);
             invoiceRepository.saveAndFlush(invoice);
@@ -171,11 +191,19 @@ public class InvoiceService {
                     .map(snapshot -> itemRepository.saveAndFlush(new InvoiceItem(invoice, snapshot)))
                     .toList();
             updateTotals(invoice, items);
-            List<ResolvedPayment> payments = resolveQuickOrderPayments(request.payments(), invoice.getFinalTotal());
+            BigDecimal due = invoice.getFinalTotal();
+            if (request.debt()!=null) {
+                debts.create(invoice, request.debt(), auditorAware.getCurrentAuditor().orElseThrow(), LocalDateTime.ofInstant(instant, clock.getZone()));
+                due = request.debt().paidNow();
+                if (due.signum()==0 && request.payments()!=null && request.payments().stream()
+                        .anyMatch(p -> p.amount()!=null && p.amount().signum()!=0))
+                    throw new BusinessRuleException("الدفعات لا تطابق المدفوع الآن");
+            }
+            List<ResolvedPayment> payments = request.debt()!=null && due.signum()==0 ? List.of() : resolveQuickOrderPayments(request.payments(), due);
             replacePayments(invoice, payments);
             invoiceRepository.saveAndFlush(invoice);
-            completeDraft(invoice);
-            return QuickOrderResponse.from(invoice, items);
+            completeDraft(invoice, instant);
+            return QuickOrderResponse.from(invoice, items, catalogStockService.warnings(invoice.getId()));
         } finally {
             lock.unlock();
             quickOrderLocks.remove(clientRequestId, lock);
@@ -259,11 +287,16 @@ public class InvoiceService {
     @Transactional
     @PreAuthorize("@permissionAccess.has('INVOICES_AND_RETURNS')")
     public InvoiceDetailsResponse complete(Long invoiceId) {
-        return completeDraft(getLocked(invoiceId));
+        return completeDraft(getLocked(invoiceId), clock.instant());
     }
 
-    private InvoiceDetailsResponse completeDraft(Invoice invoice) {
+    private InvoiceDetailsResponse completeDraft(Invoice invoice, java.time.Instant instant) {
         assertDraftWritable(invoice);
+        var day = days.of(instant);
+        if (!day.equals(invoice.getBusinessDate())) {
+            businessDateWriteGuard.assertWritable(day);
+            invoice.postOn(day);
+        }
         List<InvoiceItem> items = itemRepository.findAllByInvoiceIdOrderById(invoice.getId());
         if (items.isEmpty()) {
             throw new BusinessRuleException("An invoice must contain at least one item.");
@@ -276,20 +309,25 @@ public class InvoiceService {
         List<InvoicePayment> payments = paymentRepository.findAllByInvoiceIdOrderById(invoice.getId());
         BigDecimal paymentTotal = ZERO;
         for (InvoicePayment payment : payments) {
-            PaymentMethod activeMethod = paymentMethodService.getActiveEntityById(
+            paymentMethodService.getActiveEntityById(
                     payment.getPaymentMethod().getId());
-            validateReference(activeMethod, payment.getReferenceNumber());
             paymentTotal = paymentTotal.add(payment.getAmount());
         }
         paymentTotal = paymentTotal.setScale(2, RoundingMode.UNNECESSARY);
-        if (paymentTotal.compareTo(invoice.getFinalTotal()) != 0) {
+        var debt = debts.get(invoice.getId());
+        BigDecimal deferred = debt==null ? ZERO : invoice.getFinalTotal().subtract(debt.initialPaid());
+        if (paymentTotal.add(deferred).compareTo(invoice.getFinalTotal()) != 0) {
             throw new BusinessRuleException("Payment total must equal the final invoice amount.");
         }
 
         String actor = auditorAware.getCurrentAuditor().orElse("SYSTEM");
-        invoice.complete(actor, LocalDateTime.now(clock));
+        invoice.complete(actor, LocalDateTime.ofInstant(instant, clock.getZone()));
         invoiceRepository.saveAndFlush(invoice);
         hairStockService.deductCompletedInvoiceHair(invoice, items);
+        catalogStockService.deduct(items);
+        invoiceQueueService.assign(invoice, items);
+        dailyNumbers.assign(invoice);
+        invoiceRepository.saveAndFlush(invoice);
         auditLogService.record(
                 "INVOICE_COMPLETED",
                 "INVOICE",
@@ -336,12 +374,12 @@ public class InvoiceService {
                                 Sort.by(
                                         Sort.Order.desc("businessDate"),
                                         Sort.Order.desc("id"))))
-                .map(InvoiceSummaryResponse::from);
+                .map(i -> InvoiceSummaryResponse.from(i, debts.get(i.getId())));
         return PageResponse.from(result);
     }
 
     @Transactional
-    @PreAuthorize("@permissionAccess.has('INVOICES_AND_RETURNS')")
+    @PreAuthorize("hasAnyRole('OWNER', 'ADMIN')")
     public InvoiceDetailsResponse cancel(Long invoiceId, CancelInvoiceRequest request) {
         Invoice invoice = getLocked(invoiceId);
         businessDateWriteGuard.assertWritable(invoice.getBusinessDate());
@@ -358,6 +396,8 @@ public class InvoiceService {
                     invoice,
                     itemRepository.findAllByInvoiceIdOrderById(invoice.getId()),
                     reason);
+            catalogStockService.cancel(invoiceId);
+            debts.cancel(invoiceId);
         }
         auditLogService.record(
                 "INVOICE_CANCELLED",
@@ -378,6 +418,7 @@ public class InvoiceService {
             Long invoiceId,
             CreateInvoiceRefundRequest request) {
         Invoice invoice = getLocked(invoiceId);
+        if (debts.get(invoiceId)!=null) throw new BusinessRuleException("سدّد المديونية أو ألغِ الفاتورة أولاً");
         businessDateWriteGuard.assertWritable(request.businessDate());
         if (request.businessDate().isBefore(invoice.getBusinessDate())) {
             throw new BusinessRuleException(
@@ -388,6 +429,7 @@ public class InvoiceService {
         String reason = InvoiceItemCalculationService.requiredText(
                 request.reason(), "Refund reason", 500);
         List<ResolvedPayment> resolvedPayments = resolvePayments(request.payments());
+        resolvedPayments.forEach(payment -> validateReference(payment.method(), payment.referenceNumber()));
         BigDecimal paymentTotal = resolvedPayments.stream()
                 .map(ResolvedPayment::amount)
                 .reduce(ZERO, BigDecimal::add)
@@ -410,6 +452,7 @@ public class InvoiceService {
         refundPaymentRepository.saveAll(refundPayments);
         invoiceRepository.saveAndFlush(invoice);
         hairStockService.restoreRefundedHair(refund, returnedHair, reason);
+        catalogStockService.returnItems(invoiceId, request.stockReturns());
         auditLogService.record(
                 "INVOICE_REFUNDED",
                 "INVOICE",
@@ -442,7 +485,6 @@ public class InvoiceService {
                     request.paymentMethodId());
             String reference = InvoiceItemCalculationService.optionalText(
                     request.referenceNumber(), "Reference number", 200);
-            validateReference(method, reference);
             resolved.add(new ResolvedPayment(
                     method,
                     InvoiceItemCalculationService.positiveMoney(
@@ -630,7 +672,7 @@ public class InvoiceService {
                         refund,
                         refundPaymentRepository.findAllByRefundIdOrderById(refund.getId())))
                 .toList();
-        return InvoiceDetailsResponse.from(invoice, items, payments, refunds, canViewCosts());
+        return InvoiceDetailsResponse.from(invoice, items, payments, refunds, canViewCosts(), debts.get(invoice.getId()));
     }
 
     private static String nextInvoiceNumber(LocalDate businessDate) {

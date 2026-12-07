@@ -27,7 +27,8 @@ public record HairConfigurationResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String createdBy,
-        String updatedBy) {
+        String updatedBy,
+        String stockType, Integer lengthCm, BigDecimal alertGrams) {
 
     public static HairConfigurationResponse from(
             HairConfiguration configuration,
@@ -55,7 +56,7 @@ public record HairConfigurationResponse(
                 configuration.getCreatedAt(),
                 configuration.getUpdatedAt(),
                 configuration.getCreatedBy(),
-                configuration.getUpdatedBy());
+                configuration.getUpdatedBy(), configuration.getStockType(), configuration.getLengthCm(), configuration.getAlertGrams());
     }
 
     public static HairConfigurationResponse from(HairConfiguration configuration, boolean includeCost) {

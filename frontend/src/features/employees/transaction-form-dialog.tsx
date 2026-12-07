@@ -1,3 +1,4 @@
+import { useBusinessDate } from "@/lib/business-day";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
@@ -14,38 +15,34 @@ import { createEmployeeTransaction, employeeKeys } from "@/features/employees/ap
 import { availableEmployeeTransactionTypes, employeeTransactionSchema, employeeTransactionTypeLabels, type EmployeeTransactionFormValues } from "@/features/employees/model";
 import type { Employee, EmployeeTransaction, EmployeeTransactionType } from "@/features/employees/types";
 import { paymentMethodKeys, searchPaymentMethods } from "@/features/payment-methods/api";
-import { cairoDateIso } from "@/components/shared/date-range-filter";
 import { getArabicApiErrorMessage } from "@/lib/api/errors";
 import { invalidateFinancialViews } from "@/lib/financial-query-invalidation";
 
 export function TransactionFormDialog({ open, employee, onOpenChange, onSaved, initialType }: { open: boolean; employee: Employee; onOpenChange: (open: boolean) => void; onSaved?: (transaction: EmployeeTransaction) => void; initialType?: EmployeeTransactionType }) {
+  const today = useBusinessDate();
   const { user, hasPermission } = useAuth();
   const queryClient = useQueryClient();
-  const allowedTypes = availableEmployeeTransactionTypes(user?.roles ?? [], hasPermission("EMPLOYEES"));
+  const allowedTypes = availableEmployeeTransactionTypes(user?.roles ?? [], hasPermission("EMPLOYEES")).filter(type => type !== "DAILY_WAGE" && type !== "PAYMENT" && type !== "BONUS");
   const paymentMethodsQuery = useQuery({
     queryKey: [...paymentMethodKeys.all, "active"],
     queryFn: () => searchPaymentMethods({ active: true, page: 0, size: 100 }),
     enabled: open,
     staleTime: 5 * 60_000,
   });
-  const { register, handleSubmit, reset, setError, watch, setValue, formState: { errors } } = useForm<EmployeeTransactionFormValues>({
+  const { register, handleSubmit, reset, setError, watch, formState: { errors } } = useForm<EmployeeTransactionFormValues>({
     resolver: zodResolver(employeeTransactionSchema),
-    defaultValues: { type: allowedTypes[0], amount: "", businessDate: cairoDateIso(), paymentMethod: "", notes: "" },
+    defaultValues: { type: allowedTypes[0], amount: "", businessDate: today, paymentMethod: "", notes: "" },
   });
   const selectedType = watch("type");
-  const defaultType = initialType && allowedTypes.includes(initialType) ? initialType : allowedTypes[0];
+  const defaultType = initialType && initialType !== "SALARY" && initialType !== "DAILY_WAGE" && initialType !== "PAYMENT" && initialType !== "BONUS" && allowedTypes.includes(initialType) ? initialType : allowedTypes[0];
 
   useEffect(() => {
     if (!open) return;
-    reset({ type: defaultType, amount: defaultType === "DAILY_WAGE" ? String(employee.defaultDailyWage) : "", businessDate: cairoDateIso(), paymentMethod: "", notes: "" });
+    reset({ type: defaultType, amount: "", businessDate: today, paymentMethod: "", notes: "" });
   }, [defaultType, employee.defaultDailyWage, open, reset]);
 
-  useEffect(() => {
-    if (selectedType === "DAILY_WAGE") setValue("amount", String(employee.defaultDailyWage), { shouldValidate: true });
-  }, [employee.defaultDailyWage, selectedType, setValue]);
-
   const mutation = useMutation({
-    mutationFn: (values: EmployeeTransactionFormValues) => createEmployeeTransaction({ employeeId: employee.id, ...values, paymentMethod: values.paymentMethod || undefined }),
+    mutationFn: (values: EmployeeTransactionFormValues) => createEmployeeTransaction({ employeeId: employee.id, ...values, paymentMethod: values.type === "DEDUCTION" ? undefined : values.paymentMethod || undefined }),
     onSuccess: async (saved) => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: employeeKeys.all }),
@@ -60,27 +57,25 @@ export function TransactionFormDialog({ open, employee, onOpenChange, onSaved, i
   return (
     <DialogShell
       open={open}
-      title={`تسجيل حركة مالية — ${employee.name}`}
-      description={allowedTypes.length === 1 ? "صلاحية الاستقبال تسمح بتسجيل الأجر اليومي فقط." : "اختر نوع الحركة وتاريخها وطريقة الدفع عند الحاجة."}
+      title={`تسجيل ${employeeTransactionTypeLabels[defaultType]} — ${employee.name}`}
+      description={allowedTypes.length === 1 ? "صلاحية الاستقبال تسمح بتسجيل الأجر اليومي فقط." : "أدخل المبلغ والتاريخ."}
       onOpenChange={onOpenChange}
       size="lg"
       footer={<><Button variant="outline" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>رجوع</Button><Button type="submit" form="employee-transaction-form" disabled={mutation.isPending || !employee.active}>{mutation.isPending ? "جارٍ التسجيل..." : "تسجيل الحركة"}</Button></>}
     >
       {!employee.active && <div className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-900">الموظف غير نشط، ولن يقبل الخادم حركة مالية جديدة له.</div>}
       <form id="employee-transaction-form" className="grid gap-5 sm:grid-cols-2" onSubmit={handleSubmit((values) => mutation.mutate(values))} noValidate>
-        <FormField label="نوع الحركة" htmlFor="transaction-type" required error={errors.type?.message}>
-          <Select id="transaction-type" {...register("type")}>{allowedTypes.map((type) => <option key={type} value={type}>{employeeTransactionTypeLabels[type]}</option>)}</Select>
-        </FormField>
+        <input type="hidden" {...register("type")} />
         <FormField label="المبلغ" htmlFor="transaction-amount" required error={errors.amount?.message}>
           <MoneyInput id="transaction-amount" {...register("amount")} />
         </FormField>
         <FormField label="تاريخ العمل" htmlFor="transaction-date" required error={errors.businessDate?.message}>
           <Input id="transaction-date" type="date" {...register("businessDate")} />
         </FormField>
-        <FormField label="طريقة الدفع" htmlFor="transaction-payment" error={errors.paymentMethod?.message} hint="اختيارية، وتُستخدم عند وجود تدفق نقدي فعلي.">
+        {selectedType !== "DEDUCTION" && <FormField label="طريقة الدفع" htmlFor="transaction-payment" error={errors.paymentMethod?.message} hint="اختيارية، وتُستخدم عند وجود تدفق نقدي فعلي.">
           <Select id="transaction-payment" {...register("paymentMethod")}><option value="">بدون طريقة دفع</option>{paymentMethodsQuery.data?.content.map((method) => <option key={method.id} value={method.code}>{method.displayNameArabic}</option>)}</Select>
-        </FormField>
-        <div className="sm:col-span-2"><FormField label="ملاحظات" htmlFor="transaction-notes" error={errors.notes?.message}><Textarea id="transaction-notes" maxLength={2000} {...register("notes")} /></FormField></div>
+        </FormField>}
+        <div className="sm:col-span-2"><FormField label={selectedType === "DEDUCTION" ? "سبب الخصم" : "ملاحظات"} required={selectedType === "DEDUCTION"} htmlFor="transaction-notes" error={errors.notes?.message}><Textarea id="transaction-notes" maxLength={2000} {...register("notes")} /></FormField></div>
         <div className="sm:col-span-2"><FormServerError message={errors.root?.server?.message || (paymentMethodsQuery.isError ? getArabicApiErrorMessage(paymentMethodsQuery.error) : undefined)} /></div>
       </form>
     </DialogShell>

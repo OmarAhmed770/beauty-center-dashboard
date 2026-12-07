@@ -1,5 +1,7 @@
 package com.omar.beautycenter.sales.dto;
 
+import com.omar.beautycenter.common.EgyptianMobile;
+
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -31,10 +33,23 @@ public record CreateQuickOrderRequest(
         @Size(max = 150, message = "Customer name must not exceed 150 characters.")
         String customerName,
 
-        @Size(max = 50, message = "Customer phone must not exceed 50 characters.")
-        @Pattern(regexp = "^[+0-9][0-9 ()-]{5,49}$", message = "Customer phone format is invalid.")
+        @jakarta.validation.constraints.Pattern(regexp=EgyptianMobile.FORMAT, message=EgyptianMobile.MESSAGE)
         String customerPhone,
 
         @Size(max = 2000, message = "Notes must not exceed 2000 characters.")
-        String notes) {
+        String notes, @Valid DebtRequest debt) {
+    public CreateQuickOrderRequest { customerPhone = EgyptianMobile.clean(customerPhone); }
+
+    public record DebtRequest(@NotBlank @Size(max=150) String customerName,
+            @NotBlank(message=EgyptianMobile.MESSAGE) @jakarta.validation.constraints.Pattern(regexp=EgyptianMobile.FORMAT, message=EgyptianMobile.MESSAGE) String customerPhone,
+            @NotNull @jakarta.validation.constraints.DecimalMin("0")
+            @jakarta.validation.constraints.Digits(integer=17, fraction=2) java.math.BigDecimal paidNow) {
+        public DebtRequest { customerPhone = EgyptianMobile.clean(customerPhone); }
+    }
+
+    public CreateQuickOrderRequest(LocalDate businessDate, List<QuickOrderLineRequest> lines,
+            List<QuickOrderPaymentRequest> payments, String clientRequestId, String customerName,
+            String customerPhone, String notes) {
+        this(businessDate, lines, payments, clientRequestId, customerName, customerPhone, notes, null);
+    }
 }

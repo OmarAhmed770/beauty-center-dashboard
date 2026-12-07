@@ -3,6 +3,10 @@ package com.omar.beautycenter.sales;
 import com.omar.beautycenter.common.audit.BaseAuditEntity;
 import com.omar.beautycenter.common.error.BusinessRuleException;
 import jakarta.persistence.Column;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -14,6 +18,8 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "invoices")
@@ -58,6 +64,11 @@ public class Invoice extends BaseAuditEntity {
 
     @Column(name = "client_request_id", unique = true, length = 100, updatable = false)
     private String clientRequestId;
+
+    @ElementCollection
+    @CollectionTable(name = "invoice_department_queues", joinColumns = @JoinColumn(name = "invoice_id"))
+    @OrderBy("categoryId ASC")
+    private List<InvoiceDepartmentQueue> departmentQueues = new ArrayList<>();
 
     @Column(name = "completed_by", length = 100)
     private String completedBy;
@@ -114,6 +125,13 @@ public class Invoice extends BaseAuditEntity {
         return id;
     }
 
+    @Column(name = "daily_no")
+    private Integer dailyNo;
+    @Column(name = "numbering_date")
+    private LocalDate numberingDate;
+    public Integer getDailyNo() { return dailyNo; }
+    void assignDailyNumber(LocalDate day, int number) { numberingDate = day; dailyNo = number; }
+
     public String getInvoiceNumber() {
         return invoiceNumber;
     }
@@ -158,6 +176,15 @@ public class Invoice extends BaseAuditEntity {
         return clientRequestId;
     }
 
+    public List<InvoiceDepartmentQueue> getDepartmentQueues() {
+        return List.copyOf(departmentQueues);
+    }
+
+    void assignDepartmentQueues(List<InvoiceDepartmentQueue> queues) {
+        if (!departmentQueues.isEmpty()) throw new IllegalStateException("Queue numbers are already assigned.");
+        departmentQueues.addAll(queues);
+    }
+
     public String getCompletedBy() {
         return completedBy;
     }
@@ -188,6 +215,8 @@ public class Invoice extends BaseAuditEntity {
         this.discountTotal = discountTotal;
         this.finalTotal = finalTotal;
     }
+
+    void postOn(LocalDate day) { assertDraft(); businessDate = day; }
 
     public void complete(String actor, LocalDateTime at) {
         assertDraft();

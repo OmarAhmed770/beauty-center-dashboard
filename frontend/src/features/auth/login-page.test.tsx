@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -13,7 +12,7 @@ vi.mock("@/features/auth/auth-context", () => ({
   useAuth: () => ({ token: null, user: null, login: loginMock }),
 }));
 
-vi.mock("@/lib/api/auth", () => ({ requestPublicBusinessIdentity: identityMock }));
+vi.mock("@/lib/api/auth", () => ({ requestInitialSetupStatus: async () => ({ offlinePassword: false }), requestPublicBusinessIdentity: identityMock }));
 
 function renderPage(children: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

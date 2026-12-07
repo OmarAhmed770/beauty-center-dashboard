@@ -109,4 +109,30 @@
             </plugin>
         </plugins>
     </build>
+
+    <!-- The backend-only demo Docker build has no sibling frontend. -->
+    <profiles>
+        <profile>
+            <id>bundle-offline-ui</id>
+            <activation><file><exists>../frontend/package.json</exists></file></activation>
+            <build><plugins><plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+                <executions><execution>
+                    <id>build-offline-ui</id>
+                    <phase>prepare-package</phase>
+                    <goals><goal>run</goal></goals>
+                    <configuration><target>
+                        <exec executable="cmd.exe" osfamily="windows" dir="${project.basedir}/../frontend" failonerror="true">
+                            <arg value="/d"/><arg value="/c"/><arg value="npm.cmd"/>
+                            <arg line="run build -- --mode prod-local"/>
+                        </exec>
+                        <exec executable="npm" osfamily="unix" dir="${project.basedir}/../frontend" failonerror="true">
+                            <arg line="run build -- --mode prod-local"/>
+                        </exec>
+                    </target></configuration>
+                </execution></executions>
+            </plugin></plugins></build>
+        </profile>
+    </profiles>
 </project>

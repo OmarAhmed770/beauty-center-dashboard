@@ -19,5 +19,9 @@ public record UpdateCatalogItemRequest(
         Long categoryId,
 
         @Size(max = 2000, message = "Description must not exceed 2000 characters.")
-        String description) {
+        String description,
+        @jakarta.validation.Valid CatalogStockInput stock) {
+    public UpdateCatalogItemRequest(String nameArabic, String nameEnglish, Long categoryId, String description) {
+        this(nameArabic, nameEnglish, categoryId, description, null);
+    }
 }

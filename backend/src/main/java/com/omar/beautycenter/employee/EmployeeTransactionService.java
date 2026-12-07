@@ -67,6 +67,9 @@ public class EmployeeTransactionService {
         if (request.type() == null) {
             throw new BusinessRuleException("Transaction type is required.");
         }
+        if (request.type() == EmployeeTransactionType.SALARY) {
+            throw new BusinessRuleException("استحقاق المرتب يُسجّل من صفحة المرتبات فقط.");
+        }
         Employee employee = employeeService.getEntityById(request.employeeId());
         if (!employee.isActive()) {
             throw new BusinessRuleException(
@@ -77,6 +80,7 @@ public class EmployeeTransactionService {
             throw new BusinessRuleException("Business date is required.");
         }
         businessDateWriteGuard.assertWritable(request.businessDate());
+        employeeService.getEntityByIdForUpdate(employee.getId());
         if (request.type() == EmployeeTransactionType.DAILY_WAGE
                 && attendanceRepository.existsByEmployeeIdAndBusinessDateAndStatus(
                         employee.getId(), request.businessDate(), EmployeeAttendanceStatus.PRESENT)) {
@@ -84,6 +88,8 @@ public class EmployeeTransactionService {
                     "Daily wage is already managed by the employee attendance record for this date.");
         }
 
+        if (request.type() == EmployeeTransactionType.DEDUCTION)
+            EmployeeService.requiredText(request.notes(), "سبب الخصم", 2000);
         PaymentMethod paymentMethod =
                 paymentMethodService.getActiveEntityByCode(request.paymentMethod());
         EmployeeTransaction transaction = new EmployeeTransaction(
@@ -93,6 +99,7 @@ public class EmployeeTransactionService {
                 request.businessDate(),
                 paymentMethod,
                 EmployeeService.optionalText(request.notes(), "Notes", 2000));
+        if (request.type() == EmployeeTransactionType.DEDUCTION) transaction.includeInPayroll();
         return EmployeeTransactionResponse.from(transactionRepository.saveAndFlush(transaction));
     }
 
@@ -102,11 +109,15 @@ public class EmployeeTransactionService {
             Long transactionId,
             CancelEmployeeTransactionRequest request) {
         EmployeeTransaction transaction = getEntityById(transactionId);
+        businessDateWriteGuard.assertWritable(transaction.getBusinessDate());
+        employeeService.getEntityByIdForUpdate(transaction.getEmployee().getId());
+        if (transactionRepository.countSalaryLinks(transactionId) > 0 || transactionRepository.existsByIdAndAppliedSalaryIdIsNotNull(transactionId)) {
+            throw new BusinessRuleException("هذه الحركة مرتبطة بصرف مرتب محفوظ؛ لا يمكن إلغاؤها منفردة.");
+        }
         if (transaction.getStatus() == EmployeeTransactionStatus.CANCELLED) {
             throw new BusinessRuleException("The employee transaction is already cancelled.");
         }
 
-        businessDateWriteGuard.assertWritable(transaction.getBusinessDate());
         String reason = EmployeeService.requiredText(request.reason(), "Cancellation reason", 500);
         String actor = auditorAware.getCurrentAuditor().orElse("SYSTEM");
         transaction.cancel(LocalDateTime.now(clock), actor, reason);
@@ -204,10 +215,14 @@ public class EmployeeTransactionService {
         BigDecimal deductions = values.getOrDefault(EmployeeTransactionType.DEDUCTION, ZERO);
         BigDecimal advances = values.getOrDefault(EmployeeTransactionType.ADVANCE, ZERO);
         BigDecimal payments = values.getOrDefault(EmployeeTransactionType.PAYMENT, ZERO);
+        BigDecimal salaries = values.getOrDefault(EmployeeTransactionType.SALARY, ZERO);
         BigDecimal immediatelyPaidEntitlements = money(transactionRepository
                 .sumActiveImmediatelyPaidEntitlements(employee.getId(), fromDate, toDate));
 
         BigDecimal netEntitlement = dailyWages
+                .add(salaries)
+                // SALARY is net of applied deductions; the statement already debited them at registration.
+                .add(transactionRepository.settledSalaryDeductions(employee.getId(), fromDate, toDate))
                 .add(bonuses)
                 .add(commissions)
                 .subtract(deductions)
@@ -227,7 +242,7 @@ public class EmployeeTransactionService {
                 deductions,
                 advances,
                 payments,
-                netEntitlement);
+                netEntitlement, salaries, transactionRepository.salaryPaid(employee.getId(), fromDate, toDate));
     }
 
     private EmployeeTransaction getEntityById(Long transactionId) {

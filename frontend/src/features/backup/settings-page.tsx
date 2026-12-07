@@ -36,7 +36,6 @@ function SettingsHub() {
       { to: "/expenses/settings", label: "المصروفات وطرق الدفع" },
     ] : []),
     ...(hasPermission("SERVICES_AND_PRICES") ? [
-      { to: "/catalog/hair", label: "تركيب الشعر" },
       { to: "/reports/price-history", label: "سجل الأسعار" },
       { to: "/catalog/categories", label: "تصنيفات الخدمات" },
     ] : []),

@@ -67,6 +67,10 @@ export interface FinancialSummary {
   employeePayments: MoneyValue;
   costOfSoldItemsAndHair: MoneyValue;
   netProfit: MoneyValue;
+  salaryAccruals?: MoneyValue;
+  salariesPaid?: MoneyValue;
+  paidBonuses?: MoneyValue;
+  netAfterSalaries?: MoneyValue;
   cashPaymentsReceived: MoneyValue;
   cashExpenses: MoneyValue;
   cashEmployeePayments: MoneyValue;

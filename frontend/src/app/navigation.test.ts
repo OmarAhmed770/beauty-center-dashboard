@@ -7,20 +7,31 @@ describe("التنقل المبسط", () => {
     expect(visibleAdvancedNavigation(["ADD_ORDERS"])).toEqual([]);
   });
 
-  it("يعرض للمالك ستة عناصر أساسية وثلاثة مداخل متقدمة فقط", () => {
+  it("يعرض الأوردرات والمرتبات للمالك مع الحفاظ على المداخل المتقدمة", () => {
     expect(visiblePrimaryNavigation(undefined, true).map((item) => item.path)).toEqual([
       "/dashboard",
       "/orders/new",
+      "/sales",
+      "/debts",
       "/expenses",
       "/catalog",
+      "/hair",
       "/employees",
+      "/payroll",
       "/daily-closing",
+      "/monthly-closing",
     ]);
     expect(visibleAdvancedNavigation(undefined, true).map((item) => item.path)).toEqual([
       "/reports",
       "/sales",
       "/settings",
     ]);
+  });
+
+  it("لا يمنح صلاحية المرتبات حتى للموظف الذي يدير الموظفين والفواتير", () => {
+    const paths = visiblePrimaryNavigation(["EMPLOYEES", "INVOICES_AND_RETURNS"]).map((item) => item.path);
+    expect(paths).toContain("/sales");
+    expect(paths).not.toContain("/payroll");
   });
 
   it("يعرض الإعدادات لموظف النسخ الاحتياطي فقط دون فتح باقي الإدارات", () => {

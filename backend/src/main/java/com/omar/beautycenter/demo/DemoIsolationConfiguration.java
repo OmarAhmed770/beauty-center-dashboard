@@ -42,10 +42,10 @@ public class DemoIsolationConfiguration {
                         : "sslmode=require".equals(uri.getQuery());
 
                 boolean portSafe = local
-                        ? uri.getPort() == -1 || uri.getPort() == 5432 || uri.getPort() == 5433
+                        ? uri.getPort() == -1 || (uri.getPort() > 0 && uri.getPort() <= 65535)
                         : uri.getPort() == 5432;
 
-                safe = "/beauty_center_demo".equals(uri.getPath())
+                safe = uri.getRawPath().matches("/[a-z0-9_]*demo[a-z0-9_]*")
                         && uri.getUserInfo() == null
                         && uri.getFragment() == null
                         && querySafe

@@ -1,6 +1,6 @@
+import { useBusinessDate } from "@/lib/business-day";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { cairoDateIso } from "@/components/shared/date-range-filter";
 import { ErrorState } from "@/components/shared/error-state";
 import { EmptyState } from "@/components/shared/empty-state";
 import { LoadingState } from "@/components/shared/loading-state";
@@ -14,9 +14,10 @@ import { ReportPageHeader } from "@/features/reports/report-page-header";
 import { demoReadOnly } from "@/lib/demo-mode";
 
 export function DailyReportPage() {
-  const [selectedDate, setDate] = useState<string | undefined>(() => demoReadOnly ? undefined : cairoDateIso());
+  const [selectedDate, setDate] = useState<string>();
+  const today = useBusinessDate();
   const latest = useQuery({ queryKey: closingKeys.latest, queryFn: getLatestDailyClosing, enabled: demoReadOnly, retry: false });
-  const date = selectedDate ?? latest.data?.businessDate ?? "";
+  const date = selectedDate ?? (demoReadOnly ? latest.data?.businessDate : today) ?? "";
   const query = useQuery({ queryKey: reportKeys.detail("daily", { date }), queryFn: () => getDailyClosingReport(date), enabled: Boolean(date), retry: false });
   return <div className="space-y-6">
     <ReportPageHeader title="التقرير اليومي" description="يعرض لقطة الإغلاق المحفوظة؛ لا يعيد احتساب يوم تاريخي عند الطباعة." />

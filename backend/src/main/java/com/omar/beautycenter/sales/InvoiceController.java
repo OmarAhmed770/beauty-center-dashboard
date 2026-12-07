@@ -145,7 +145,7 @@ public class InvoiceController {
     }
 
     @PostMapping("/{invoiceId}/cancel")
-    @Operation(summary = "Cancel an invoice", description = "Requires the Invoices and Returns permission; a reason is required")
+    @Operation(summary = "Cancel an invoice", description = "Requires OWNER or legacy ADMIN; a reason is required")
     public InvoiceDetailsResponse cancel(
             @PathVariable @Positive Long invoiceId,
             @Valid @RequestBody CancelInvoiceRequest request) {

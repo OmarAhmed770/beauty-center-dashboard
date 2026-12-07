@@ -7,5 +7,6 @@ import java.time.LocalDate;
 public record DailyClosingPreviewResponse(
         LocalDate businessDate,
         DailyClosingStatus status,
-        FinancialSummaryResponse liveFinancials) {
+        FinancialSummaryResponse liveFinancials, @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) com.omar.beautycenter.closing.ClosingDebts.Summary debt,
+        java.util.List<ClosingEmployeePaymentResponse> bonusBreakdown) {
 }

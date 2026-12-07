@@ -22,7 +22,9 @@ public record EmployeeAttendanceResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String createdBy,
-        String updatedBy) {
+        String updatedBy,
+        com.omar.beautycenter.employee.PayType payType,
+        BigDecimal payRate) {
 
     public static EmployeeAttendanceResponse from(EmployeeAttendance attendance) {
         return new EmployeeAttendanceResponse(
@@ -41,7 +43,7 @@ public record EmployeeAttendanceResponse(
                 attendance.getCreatedAt(),
                 attendance.getUpdatedAt(),
                 attendance.getCreatedBy(),
-                attendance.getUpdatedBy());
+                attendance.getUpdatedBy(), attendance.getEmployee().getPayType(), attendance.getEmployee().getPayRate());
     }
 
     public static EmployeeAttendanceResponse notRecorded(Employee employee, LocalDate businessDate) {
@@ -59,6 +61,11 @@ public record EmployeeAttendanceResponse(
                 null,
                 null,
                 null,
-                null);
+                null, employee.getPayType(), employee.getPayRate());
+    }
+    @com.fasterxml.jackson.annotation.JsonProperty
+    public BigDecimal monthlyDayValue() {
+        return payType == com.omar.beautycenter.employee.PayType.MONTHLY ? com.omar.beautycenter.employee.PayrollCalculationService.monthlyDayValue(payRate) : null;
     }
 }
+

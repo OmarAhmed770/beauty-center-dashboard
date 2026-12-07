@@ -20,7 +20,7 @@ flowchart TD
     Services --> Audit[Audit records]
     Audit --> JPA
     JPA --> DB[(PostgreSQL)]
-    Flyway[Flyway V1-V17 at startup] --> DB
+    Flyway[Flyway V1-V31 at startup] --> DB
     Owner[OWNER backup controls] --> Backup[Backup service + scheduler]
     Backup --> Tools[pg_dump / pg_restore]
     Tools --> DB
@@ -70,8 +70,4 @@ OWNER can configure backup folder, daily schedule and retention. The running bac
 
 ## Demo boundary
 
-The `demo` Spring profile uses its own database, role and JWT configuration, binds to 127.0.0.1:8082, disables backup execution and Swagger, and validates its database target before Flyway connects. The frontend uses 127.0.0.1:5175 and displays a read-only notice.
-
-`DemoReadOnlyFilter` rejects business writes even for OWNER. Exceptions are login and the pure hair preview containing only configuration, quantity and optional discount inputs; price overrides are blocked because they write audit records. Read-only is a business-data guarantee, not suppression of login audit/lockout bookkeeping.
-
-The demo profile checks the database name, role and target host before connecting. Database access rules must also be configured on the PostgreSQL server.
+The demo validates the database target before Flyway starts. An in-memory viewer reads the fictional data. A servlet filter rejects every write before it reaches Spring Security or a controller. Login, setup and registration are disabled. See [Demo setup](../DEMO_SETUP.md).

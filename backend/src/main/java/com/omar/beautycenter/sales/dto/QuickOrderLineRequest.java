@@ -26,5 +26,10 @@ public record QuickOrderLineRequest(
 
         @Positive(message = "Hair grams must be greater than zero.")
         @Digits(integer = 16, fraction = 3, message = "Hair grams must have at most 3 decimal digits.")
-        BigDecimal hairGrams) {
+        BigDecimal hairGrams,
+        @Positive @Digits(integer = 17, fraction = 2) BigDecimal customerAmount) {
+    public QuickOrderLineRequest(Long catalogItemId, BigDecimal quantity, Long employeeId,
+                                 Long hairConfigurationId, BigDecimal hairGrams) {
+        this(catalogItemId, quantity, employeeId, hairConfigurationId, hairGrams, null);
+    }
 }

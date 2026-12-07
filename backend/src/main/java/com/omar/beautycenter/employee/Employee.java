@@ -3,6 +3,8 @@ package com.omar.beautycenter.employee;
 import com.omar.beautycenter.common.audit.BaseAuditEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -24,11 +26,18 @@ public class Employee extends BaseAuditEntity {
     @Column(name = "phone", length = 50)
     private String phone;
 
-    @Column(name = "position", nullable = false, length = 100)
+    @Column(name = "position", length = 100)
     private String position;
 
     @Column(name = "default_daily_wage", nullable = false, precision = 19, scale = 2)
     private BigDecimal defaultDailyWage;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "pay_type", length = 20)
+    private PayType payType;
+
+    @Column(name = "pay_rate", precision = 19, scale = 2)
+    private BigDecimal payRate;
 
     @Column(name = "active", nullable = false)
     private boolean active;
@@ -79,6 +88,14 @@ public class Employee extends BaseAuditEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public PayType getPayType() { return payType == null ? PayType.DAILY : payType; }
+    public BigDecimal getPayRate() { return payRate == null ? defaultDailyWage : payRate; }
+    public void setPayTerms(PayType type, BigDecimal rate) {
+        payType = type;
+        payRate = rate;
+        if (type == PayType.DAILY) defaultDailyWage = rate;
     }
 
     public String getNotes() {

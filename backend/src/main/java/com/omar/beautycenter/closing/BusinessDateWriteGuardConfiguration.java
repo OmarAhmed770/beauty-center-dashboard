@@ -18,7 +18,7 @@ public class BusinessDateWriteGuardConfiguration {
                     .filter(status -> status == DailyClosingStatus.CLOSED)
                     .ifPresent(status -> {
                         throw new BusinessRuleException(
-                                "Financial records cannot be changed for a closed business date.");
+                                "اليوم المالي مقفل، اطلب من المالك إعادة فتحه من الإقفال اليومي");
                     });
         };
     }

@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.acceptance;
 
 import static org.assertj.core.api.Assertions.assertThat;

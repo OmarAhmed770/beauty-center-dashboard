@@ -1,0 +1,2 @@
+ALTER TABLE invoices ADD COLUMN archived_at TIMESTAMP;
+ALTER TABLE invoices ADD COLUMN archived_by VARCHAR(150);

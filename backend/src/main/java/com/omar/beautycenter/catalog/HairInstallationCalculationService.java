@@ -1,5 +1,7 @@
 package com.omar.beautycenter.catalog;
 
+import com.omar.beautycenter.common.config.BusinessDay;
+
 import com.omar.beautycenter.audit.AuditLogService;
 import com.omar.beautycenter.catalog.dto.HairCalculationPreviewRequest;
 import com.omar.beautycenter.catalog.dto.HairCalculationPreviewResponse;
@@ -31,6 +33,7 @@ public class HairInstallationCalculationService {
     private final DiscountCalculationService discountCalculationService;
     private final AuditorAware<String> auditorAware;
     private final Clock clock;
+    private final BusinessDay days;
     private final AuditLogService auditLogService;
 
     public HairInstallationCalculationService(
@@ -39,21 +42,21 @@ public class HairInstallationCalculationService {
             DiscountService discountService,
             DiscountCalculationService discountCalculationService,
             AuditorAware<String> auditorAware,
-            Clock clock,
+            Clock clock, BusinessDay days,
             AuditLogService auditLogService) {
         this.configurationService = configurationService;
         this.overrideAuditRepository = overrideAuditRepository;
         this.discountService = discountService;
         this.discountCalculationService = discountCalculationService;
         this.auditorAware = auditorAware;
-        this.clock = clock;
+        this.clock = clock; this.days = days;
         this.auditLogService = auditLogService;
     }
 
     @Transactional
     @PreAuthorize("@permissionAccess.hasAny('SERVICES_AND_PRICES','ADD_ORDERS')")
     public HairCalculationPreviewResponse preview(HairCalculationPreviewRequest request) {
-        LocalDate calculationDate = LocalDate.now(clock);
+        LocalDate calculationDate = days.today();
         HairConfiguration configuration = configurationService.getActiveEffectiveEntity(
                 request.configurationId(), calculationDate);
         BigDecimal quantity = HairConfigurationService.positiveQuantity(request.quantity(), "Quantity");

@@ -3,7 +3,21 @@ import type { MoneyValue } from "@/lib/format";
 export type CatalogItemType = "SERVICE" | "PRODUCT" | "HAIR_PRODUCT" | "HAIR_INSTALLATION";
 export type PriceValueType = "SELLING_PRICE" | "COST";
 
+export interface CatalogStock {
+  trackStock: boolean;
+  stockQty: MoneyValue | null;
+  lowStockLevel: MoneyValue | null;
+}
+export interface StockInput {
+  trackStock: boolean;
+  stockQty?: string;
+  addQty?: string;
+  expectedQty?: string;
+  lowStockLevel?: string;
+}
+
 export interface CatalogCategory {
+  stock?: CatalogStock | null;
   id: number;
   nameArabic: string;
   nameEnglish: string;
@@ -17,6 +31,8 @@ export interface CatalogCategory {
 }
 
 export interface CatalogItem {
+  stock?: CatalogStock | null;
+  stockBadge?: string | null;
   id: number;
   code: string;
   nameArabic: string;
@@ -37,6 +53,7 @@ export interface CatalogItem {
 }
 
 export interface CatalogCategoryInput {
+  stock?: StockInput;
   nameArabic: string;
   nameEnglish: string;
   active?: boolean;
@@ -44,6 +61,7 @@ export interface CatalogCategoryInput {
 }
 
 export interface CatalogItemInput {
+  stock?: StockInput;
   code: string;
   nameArabic: string;
   nameEnglish: string;
@@ -56,6 +74,7 @@ export interface CatalogItemInput {
 }
 
 export interface CatalogItemUpdateInput {
+  stock?: StockInput;
   nameArabic: string;
   nameEnglish: string;
   categoryId: number;

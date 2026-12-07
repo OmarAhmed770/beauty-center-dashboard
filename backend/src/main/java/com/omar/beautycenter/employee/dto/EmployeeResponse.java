@@ -16,7 +16,9 @@ public record EmployeeResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String createdBy,
-        String updatedBy) {
+        String updatedBy,
+        com.omar.beautycenter.employee.PayType payType,
+        BigDecimal payRate) {
 
     public static EmployeeResponse from(Employee employee) {
         return new EmployeeResponse(
@@ -31,6 +33,12 @@ public record EmployeeResponse(
                 employee.getCreatedAt(),
                 employee.getUpdatedAt(),
                 employee.getCreatedBy(),
-                employee.getUpdatedBy());
+                employee.getUpdatedBy(), employee.getPayType(), canReadPayroll() ? employee.getPayRate() : null);
+    }
+
+    private static boolean canReadPayroll() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream().anyMatch(authority ->
+                authority.getAuthority().equals("ROLE_OWNER") || authority.getAuthority().equals("ROLE_ADMIN"));
     }
 }

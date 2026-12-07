@@ -1,5 +1,6 @@
 package com.omar.beautycenter.setup;
 
+import com.omar.beautycenter.auth.ClientAuthPolicy;
 import com.omar.beautycenter.audit.AuditLogService;
 import com.omar.beautycenter.business.BusinessCurrency;
 import com.omar.beautycenter.business.BusinessProfileService;
@@ -21,12 +22,15 @@ public class SetupService {
     private final InitialSetupDataService initialSetupDataService;
     private final AuditLogService auditLogService;
 
+    private final ClientAuthPolicy authPolicy;
+
     public SetupService(
             AppSetupStateRepository setupStateRepository,
             UserService userService,
             BusinessProfileService businessProfileService,
             InitialSetupDataService initialSetupDataService,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService, ClientAuthPolicy authPolicy) {
+        this.authPolicy = authPolicy;
         this.setupStateRepository = setupStateRepository;
         this.userService = userService;
         this.businessProfileService = businessProfileService;
@@ -39,7 +43,7 @@ public class SetupService {
         boolean completed = setupStateRepository.findById(AppSetupState.SINGLETON_ID)
                 .map(AppSetupState::isInitialOwnerSetupCompleted)
                 .orElse(true);
-        return new SetupStatusResponse(!completed && !userService.hasAnyUser());
+        return new SetupStatusResponse(!completed && !userService.hasAnyUser(), authPolicy.offline());
     }
 
     @Transactional

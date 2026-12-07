@@ -15,6 +15,9 @@ import org.springframework.data.jpa.domain.Specification;
 
 public interface HairConfigurationRepository extends JpaRepository<HairConfiguration, Long>, JpaSpecificationExecutor<HairConfiguration> {
 
+    boolean existsByHairItemIdAndStockTypeIsNotNull(Long itemId);
+    boolean existsByStockTypeAndLength(String stockType, String length);
+
     default Page<HairConfiguration> search(
             Long hairItemId,
             Boolean active,

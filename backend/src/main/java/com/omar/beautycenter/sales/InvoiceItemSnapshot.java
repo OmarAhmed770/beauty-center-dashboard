@@ -28,5 +28,5 @@ record InvoiceItemSnapshot(
         BigDecimal overrideAmount,
         String overrideReason,
         String overriddenBy,
-        LocalDateTime overriddenAt) {
+        LocalDateTime overriddenAt, BigDecimal consumedGrams) {
 }

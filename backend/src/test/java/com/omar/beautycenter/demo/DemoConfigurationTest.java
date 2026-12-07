@@ -28,7 +28,7 @@ class DemoConfigurationTest {
         verify(configuredWith(Map.of()), true);
     }
 
-    @Test void falseEnvironmentFlagEnablesExplicitSeedingMode() {
+    @Test void falseLegacyFlagCannotEnableHttpWrites() {
         verify(configuredWith(Map.of("DEMO_READ_ONLY", "false")), false);
     }
 
@@ -47,17 +47,17 @@ class DemoConfigurationTest {
             assertThat(context.getEnvironment().getProperty("app.demo.read-only", Boolean.class)).isEqualTo(readOnly);
             var filter = context.getBean(DemoReadOnlyFilter.class);
             var response = new MockHttpServletResponse();
-            filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/setup/status"), response,
+            filter.doFilter(new MockHttpServletRequest("GET", "/api/v1/dashboard"), response,
                     (request, result) -> { });
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("X-Beauty-Demo")).isEqualTo(readOnly ? "read-only" : "local-seeding");
+            assertThat(response.getHeader("X-Beauty-Demo")).isEqualTo("read-only");
 
             var reached = new AtomicBoolean();
             var writeResponse = new MockHttpServletResponse();
             filter.doFilter(new MockHttpServletRequest("POST", "/api/v1/setup/owner"), writeResponse,
                     (request, result) -> reached.set(true));
-            assertThat(reached.get()).isEqualTo(!readOnly);
-            assertThat(writeResponse.getStatus()).isEqualTo(readOnly ? 403 : 200);
+            assertThat(reached.get()).isFalse();
+            assertThat(writeResponse.getStatus()).isEqualTo(403);
         });
     }
 

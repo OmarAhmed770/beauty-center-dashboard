@@ -4,7 +4,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record ResetUserPasswordRequest(
-        @NotBlank(message = "Password is required.")
-        @Size(max = 200, message = "Password must not exceed 200 characters.")
+        @com.omar.beautycenter.auth.PasswordInput(message = "Password is required.")
         String password) {
 }

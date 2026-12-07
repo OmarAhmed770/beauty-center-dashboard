@@ -131,6 +131,11 @@ public class HairConfigurationService {
     }
 
     @Transactional(readOnly = true)
+    public boolean isStockLine(Long itemId) {
+        return configurationRepository.existsByHairItemIdAndStockTypeIsNotNull(itemId);
+    }
+
+    @Transactional(readOnly = true)
     public HairConfiguration getEntityById(Long configurationId) {
         return configurationRepository.findById(configurationId)
                 .orElseThrow(() -> new NotFoundException("Hair configuration not found."));

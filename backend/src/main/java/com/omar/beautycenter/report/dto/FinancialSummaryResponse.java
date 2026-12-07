@@ -32,5 +32,11 @@ public record FinancialSummaryResponse(
         List<ExpenseCategoryFinancialTotalResponse> expenseTotalsByCategory,
         List<TopCatalogItemResponse> topServicesAndProducts,
         List<TopEmployeeResponse> topPerformingEmployees,
-        List<DailySalesTrendResponse> dailySalesTrend) {
+        List<DailySalesTrendResponse> dailySalesTrend,
+        BigDecimal salaryAccruals,
+        BigDecimal salariesPaid,
+        BigDecimal netAfterSalaries) {
+    public static FinancialSummaryResponse empty(LocalDate fromDate,LocalDate toDate){return new FinancialSummaryResponse(fromDate,toDate,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,0,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO,List.of(),List.of(),List.of(),List.of(),List.of(),BigDecimal.ZERO,BigDecimal.ZERO,BigDecimal.ZERO);}
+    @com.fasterxml.jackson.annotation.JsonProperty
+    public BigDecimal paidBonuses() { return bonuses.add(commissions); }
 }

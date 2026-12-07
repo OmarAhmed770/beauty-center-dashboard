@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 
 class DateRangeResolverTest {
 
-    private final DateRangeResolver resolver = new DateRangeResolver(Clock.fixed(
-            Instant.parse("2026-07-22T10:00:00Z"), ZoneId.of("Africa/Cairo")));
+    private final DateRangeResolver resolver = new DateRangeResolver(new com.omar.beautycenter.common.config.BusinessDay(Clock.fixed(
+            Instant.parse("2026-07-22T10:00:00Z"), ZoneId.of("Africa/Cairo")), "07:00"));
 
     @Test
     void resolvesAllPresetFiltersUsingMondayAsWeekStart() {

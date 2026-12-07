@@ -28,7 +28,7 @@ public class FinancialFormulaService {
         BigDecimal netSalesAfterExpenses = netSales.subtract(expenses);
         // Advances and settlement payments change the employee balance/cash only. They must never
         // be deducted again from profit after daily wages, bonuses, and commissions are recorded.
-        BigDecimal employeeCost = dailyWages.add(bonuses).add(commissions);
+        BigDecimal employeeCost = dailyWages.add(bonuses).add(commissions).add(money(input.salaryAccruals()));
         BigDecimal netProfit = netSales
                 .subtract(costOfSoldItems)
                 .subtract(expenses)
@@ -62,7 +62,8 @@ public class FinancialFormulaService {
                 cashEmployeeOutflows,
                 cashRefunds,
                 cashAdjustments,
-                money(expectedCash));
+                money(expectedCash), money(input.salaryAccruals()), money(input.salariesPaid()),
+                money(netSalesAfterExpenses.subtract(money(input.salariesPaid())).subtract(bonuses).subtract(commissions)));
     }
 
     static BigDecimal money(BigDecimal value) {

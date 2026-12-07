@@ -1,8 +1,8 @@
+import { useBusinessDate } from "@/lib/business-day";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
-import { cairoDateIso } from "@/components/shared/date-range-filter";
 import { DialogShell } from "@/components/shared/dialog-shell";
 import { FormField, FormServerError } from "@/components/shared/form-field";
 import { MoneyInput } from "@/components/shared/money-input";
@@ -21,13 +21,14 @@ import { invalidateFinancialViews } from "@/lib/financial-query-invalidation";
 const emptyValues: ExpenseFormValues = {
   categoryId: "",
   amount: "",
-  businessDate: cairoDateIso(),
+  businessDate: "",
   paymentMethodId: "",
   description: "",
   notes: "",
 };
 
 export function ExpenseFormDialog({ open, onOpenChange, onSaved }: { open: boolean; onOpenChange: (open: boolean) => void; onSaved?: (expense: Expense) => void }) {
+  const today = useBusinessDate();
   const queryClient = useQueryClient();
   const categoriesQuery = useQuery({
     queryKey: [...expenseCategoryKeys.all, "active"],
@@ -48,7 +49,7 @@ export function ExpenseFormDialog({ open, onOpenChange, onSaved }: { open: boole
 
   useEffect(() => {
     if (!open) return;
-    reset({ ...emptyValues, businessDate: cairoDateIso() });
+    reset({ ...emptyValues, businessDate: today });
   }, [open, reset]);
 
   const mutation = useMutation({

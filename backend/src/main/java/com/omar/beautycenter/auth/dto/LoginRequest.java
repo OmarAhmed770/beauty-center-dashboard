@@ -7,7 +7,6 @@ public record LoginRequest(
         @NotBlank(message = "Username is required.")
         @Size(max = 100, message = "Username must not exceed 100 characters.")
         String username,
-        @NotBlank(message = "Password is required.")
-        @Size(max = 200, message = "Password must not exceed 200 characters.")
+        @com.omar.beautycenter.auth.PasswordInput(message = "Password is required.")
         String password) {
 }

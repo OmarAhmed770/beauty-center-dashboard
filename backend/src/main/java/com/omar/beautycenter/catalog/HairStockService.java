@@ -75,6 +75,10 @@ public class HairStockService {
         if (stockRepository.findByHairItemIdForUpdate(item.getId()).isPresent()) {
             throw new BusinessRuleException("Hair stock has already been initialized. Use an adjustment instead.");
         }
+        return openStock(item, quantity, reason);
+    }
+
+    HairStockResponse openStock(CatalogItem item, BigDecimal quantity, String reason) {
         HairProductStock stock = stockRepository.saveAndFlush(new HairProductStock(item, quantity));
         recordMovement(stock, null, null, HairStockMovementType.INITIAL, "INITIAL:" + item.getId(),
                 BigDecimal.ZERO.setScale(3), quantity, reason);
@@ -90,6 +94,18 @@ public class HairStockService {
         String reason = requiredReason(request.reason());
         HairProductStock stock = getConfiguredStockForUpdate(item.getId());
         BigDecimal previous = stock.getAvailableGrams();
+        return adjustBalance(item, stock, previous, adjustment, reason);
+    }
+
+    void updateLineBalance(CatalogItem item, BigDecimal grams, boolean add) {
+        HairProductStock stock = getConfiguredStockForUpdate(item.getId());
+        BigDecimal previous = stock.getAvailableGrams();
+        BigDecimal delta = add ? grams : grams.subtract(previous);
+        if (delta.signum() != 0) adjustBalance(item, stock, previous, delta, "تعديل مخزون تركيب الشعر");
+    }
+
+    private HairStockResponse adjustBalance(CatalogItem item, HairProductStock stock, BigDecimal previous,
+                                              BigDecimal adjustment, String reason) {
         BigDecimal next = previous.add(adjustment).setScale(3, RoundingMode.UNNECESSARY);
         if (next.signum() < 0) {
             throw new BusinessRuleException("Hair stock cannot become negative.");
@@ -140,9 +156,11 @@ public class HairStockService {
                 continue;
             }
             HairProductStock stock = lockedStocks.get(item.getCatalogItem().getId());
-            BigDecimal soldGrams = quantity(item.getQuantity(), "Hair quantity", false);
+            BigDecimal soldGrams = item.getSoldGrams();
             BigDecimal previous = stock.getAvailableGrams();
             if (previous.compareTo(soldGrams) < 0) {
+                if (item.hasConsumedGrams()) throw new BusinessRuleException("مخزون الشعر غير كافٍ. المتاح: "
+                        + previous.stripTrailingZeros().toPlainString() + " جم.");
                 throw new BusinessRuleException("Insufficient available hair stock for "
                         + item.getItemNameArabicSnapshot() + ".");
             }
@@ -172,7 +190,7 @@ public class HairStockService {
                 continue;
             }
             HairProductStock stock = lockedStocks.get(item.getCatalogItem().getId());
-            BigDecimal returnedGrams = quantity(item.getQuantity(), "Hair quantity", false);
+            BigDecimal returnedGrams = item.getSoldGrams();
             BigDecimal previous = stock.getAvailableGrams();
             stock.adjust(returnedGrams);
             stockRepository.saveAndFlush(stock);
@@ -198,13 +216,13 @@ public class HairStockService {
         }
         Map<Long, HairProductStock> lockedStocks = lockConfiguredStocks(items);
         for (InvoiceItem item : items) {
-            BigDecimal grams = quantity(returnedGrams.get(item), "Returned hair quantity", false);
+            BigDecimal grams = item.hasConsumedGrams() ? returnedGrams.get(item) : quantity(returnedGrams.get(item), "Returned hair quantity", false);
             BigDecimal alreadyReturned = movementRepository.sumAdjustmentsByInvoiceItemAndType(
                     item.getId(), HairStockMovementType.REFUND_RESTORE);
             if (alreadyReturned == null) {
                 alreadyReturned = BigDecimal.ZERO;
             }
-            if (alreadyReturned.add(grams).compareTo(item.getQuantity()) > 0) {
+            if (alreadyReturned.add(grams).compareTo(item.getSoldGrams()) > 0) {
                 throw new BusinessRuleException("Returned hair quantity exceeds the sold quantity.");
             }
             HairProductStock stock = lockedStocks.get(item.getCatalogItem().getId());

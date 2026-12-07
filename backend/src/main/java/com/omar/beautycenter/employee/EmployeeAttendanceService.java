@@ -78,17 +78,20 @@ public class EmployeeAttendanceService {
             throw new BusinessRuleException("Attendance status is required.");
         }
         businessDateWriteGuard.assertWritable(businessDate);
+        employeeRepository.findByIdForUpdate(employeeId).orElseThrow(() ->
+                new com.omar.beautycenter.common.error.NotFoundException("Employee not found."));
 
         EmployeeAttendance attendance = attendanceRepository.findByEmployeeIdAndBusinessDate(employeeId, businessDate)
                 .orElseGet(() -> newAttendance(employeeId, businessDate, request.status()));
-        if (attendance.getStatus() == request.status()
+        if (attendance.getId() != null && attendance.getStatus() == request.status()
                 && (request.status() == EmployeeAttendanceStatus.ABSENT
-                || hasActiveLinkedWage(attendance))) {
+                || hasActiveLinkedWage(attendance) || attendance.getEmployee().getPayType() != PayType.DAILY)) {
             return EmployeeAttendanceResponse.from(attendance);
         }
 
         if (request.status() == EmployeeAttendanceStatus.PRESENT) {
-            EmployeeTransaction wage = resolveDailyWage(attendance);
+            EmployeeTransaction wage = attendance.getEmployee().getPayType() == PayType.DAILY
+                    ? resolveDailyWage(attendance) : null;
             attendance.markPresent(wage);
         } else {
             reverseUnpaidDailyWage(attendance);
@@ -148,6 +151,9 @@ public class EmployeeAttendanceService {
     }
 
     private void reverseUnpaidDailyWage(EmployeeAttendance attendance) {
+        if (attendance.getSalaryPaymentId() != null) {
+            throw new BusinessRuleException("هذا اليوم تم صرف أجره؛ لا يمكن تغيير الحضور دون تسوية مالية موثقة.");
+        }
         EmployeeTransaction wage = attendance.getDailyWageTransaction();
         if (wage == null || wage.getStatus() == EmployeeTransactionStatus.CANCELLED) {
             return;

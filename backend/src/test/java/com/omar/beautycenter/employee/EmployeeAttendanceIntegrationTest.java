@@ -1,4 +1,3 @@
-// TEST ONLY - credential literals in this file are synthetic test fixtures.
 package com.omar.beautycenter.employee;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,7 +40,6 @@ import org.springframework.test.web.servlet.MvcResult;
 @ActiveProfiles("test")
 class EmployeeAttendanceIntegrationTest {
 
-    // TEST ONLY - synthetic password.
     private static final String PASSWORD = "test-only-strong-password";
     private static final LocalDate BUSINESS_DATE = LocalDate.of(2027, 2, 3);
 

@@ -1,4 +1,4 @@
-export type UserRole = "OWNER" | "RECEPTIONIST";
+export type UserRole = "OWNER" | "ADMIN" | "RECEPTIONIST";
 export type SystemPermission =
   | "DASHBOARD"
   | "ADD_ORDERS"
@@ -8,6 +8,7 @@ export type SystemPermission =
   | "DAILY_CLOSING"
   | "REPORTS"
   | "INVOICES_AND_RETURNS"
+  | "MANAGE_DEBTS"
   | "SETTINGS"
   | "BACKUP_MANAGEMENT";
 export type RegistrationStatus = "PENDING" | "APPROVED" | "REJECTED";
@@ -44,6 +45,7 @@ export interface AccessTokenResponse {
 
 export interface InitialSetupStatus {
   initialOwnerSetupRequired: boolean;
+  offlinePassword?: boolean;
 }
 
 export interface CreateInitialOwnerRequest {
